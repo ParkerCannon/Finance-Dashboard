@@ -53,7 +53,7 @@ export function createSavingsGoal(index: number, overrides: Partial<SavingsGoal>
     currentSavings: 0,
     monthlyContribution: 0,
     monthlyContributionPercent: 100,
-    contributionMode: 'amount',
+    contributionMode: 'percent',
     useRemainingIncome: true,
     annualReturn: 0,
     targetDate: '',
@@ -124,7 +124,7 @@ export function createDefaultData(
           startDate: todayInputValue(),
         },
         budgetExtraPrincipal: null,
-        budgetExtraPrincipalMode: 'amount',
+        budgetExtraPrincipalMode: 'percent',
       },
       mortgage: {
         view: 'budget',
@@ -140,7 +140,7 @@ export function createDefaultData(
           pmi: 0,
         },
         budgetExtraPrincipal: null,
-        budgetExtraPrincipalMode: 'amount',
+        budgetExtraPrincipalMode: 'percent',
       },
       compoundInterest: {
         initialDeposit: 1000,
@@ -191,7 +191,7 @@ function payoffViewOr(value: unknown): PayoffView {
 }
 
 function surplusInputModeOr(value: unknown): SurplusInputMode {
-  return value === 'percent' ? 'percent' : 'amount'
+  return value === 'amount' ? 'amount' : 'percent'
 }
 
 function compoundingOr(value: unknown): CompoundingFrequency {

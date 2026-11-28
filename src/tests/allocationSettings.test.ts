@@ -152,6 +152,7 @@ describe('inline allocation settings', () => {
   it('uses the stored request when an allocation field gains focus', () => {
     const data = allocationData()
     data.calculators.loan.budgetExtraPrincipal = 250
+    data.calculators.loan.budgetExtraPrincipalMode = 'amount'
     data.calculators.mortgage.budgetExtraPrincipal = 20
     data.calculators.mortgage.budgetExtraPrincipalMode = 'percent'
     data.calculators.savingsGoals[0].contributionMode = 'percent'
@@ -178,6 +179,7 @@ describe('inline allocation settings', () => {
   it('converts the current requested claim when the mode changes', () => {
     const data = allocationData()
     data.calculators.loan.budgetExtraPrincipal = 250
+    data.calculators.loan.budgetExtraPrincipalMode = 'amount'
     const allocation = allocationFor(data)
     const loan = allocation.byId.loan
 
