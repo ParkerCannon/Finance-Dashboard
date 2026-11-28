@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useReducer, type ReactNode } from 'react'
+import type {
+  Category,
+  EmergencyFundSettings,
+  Expense,
+  FinanceData,
+  IncomeData,
+} from '../types/finance'
+import { id } from '../lib/formatters'
+import { clearStoredData, createDefaultData, loadData, saveData } from '../lib/storage'
+import { FinanceContext, type FinanceContextValue } from './financeContext'
+
+type Action =
+  | { type: 'set-income'; value: Partial<IncomeData> }
+  | { type: 'set-emergency-fund'; value: Partial<EmergencyFundSettings> }
+  | { type: 'add-category'; value: Category }
+  | { type: 'update-category'; id: string; value: Partial<Category> }
+  | {
+      type: 'delete-category'
+      id: string
+      mode: 'delete-expenses' | 'reassign'
+      reassignToId?: string
+    }
+  | { type: 'move-category'; id: string; direction: -1 | 1 }
+  | { type: 'add-expense'; value: Expense }
+  | { type: 'update-expense'; id: string; value: Partial<Expense> }
+  | { type: 'delete-expense'; id: string }
+  | { type: 'replace-all'; value: FinanceData }
+  | { type: 'reset' }
+  | { type: 'apply-hourly-income'; annualIncome: number; monthlyTakeHome: number }
+
+function reducer(state: FinanceData, action: Action): FinanceData {
+  switch (action.type) {
+    case 'set-income':
+      return { ...state, income: { ...state.income, ...action.value } }
+    case 'set-emergency-fund':
+      return { ...state, emergencyFund: { ...state.emergencyFund, ...action.value } }
+    case 'add-category':
+      return { ...state, categories: [...state.categories, action.value] }
+    case 'update-category':
+      return {
+        ...state,
+        categories: state.categories.map((category) =>
+          category.id === action.id ? { ...category, ...action.value } : category,
+        ),
+      }
+    case 'delete-category': {
+      const remaining = state.categories.filter((category) => category.id !== action.id)
+      const fallbackCategoryId = action.reassignToId ?? remaining[0]?.id
+      const expenses =
+        action.mode === 'delete-expenses'
+          ? state.expenses.filter((expense) => expense.categoryId !== action.id)
+          : state.expenses.map((expense) =>
+              expense.categoryId === action.id && fallbackCategoryId
+                ? { ...expense, categoryId: fallbackCategoryId }
+                : expense,
+            )
+      return {
+        ...state,
+        categories: remaining.map((category, index) => ({ ...category, sortOrder: index })),
+        expenses,
+      }
+    }
+    case 'move-category': {
+      const sorted = [...state.categories].sort((a, b) => a.sortOrder - b.sortOrder)
+      const currentIndex = sorted.findIndex((category) => category.id === action.id)
+      const nextIndex = currentIndex + action.direction
+      if (currentIndex < 0 || nextIndex < 0 || nextIndex >= sorted.length) return state
+      const moved = sorted[currentIndex]
+      sorted[currentIndex] = sorted[nextIndex]
+      sorted[nextIndex] = moved
+      return {
+        ...state,
+        categories: sorted.map((category, index) => ({ ...category, sortOrder: index })),
+      }
+    }
+    case 'add-expense':
+      return { ...state, expenses: [...state.expenses, action.value] }
+    case 'update-expense':
+      return {
+        ...state,
+        expenses: state.expenses.map((expense) =>
+          expense.id === action.id ? { ...expense, ...action.value } : expense,
+        ),
+      }
+    case 'delete-expense':
+      return { ...state, expenses: state.expenses.filter((expense) => expense.id !== action.id) }
+    case 'replace-all':
+      return action.value
+    case 'reset':
+      return createDefaultData()
+    case 'apply-hourly-income':
+      return {
+        ...state,
+        income: {
+          ...state.income,
+          annualIncome: action.annualIncome,
+          monthlyTakeHome: action.monthlyTakeHome,
+        },
+      }
+    default:
+      return state
+  }
+}
+
+export function FinanceProvider({ children }: { children: ReactNode }) {
+  const [data, dispatch] = useReducer(reducer, undefined, loadData)
+
+  useEffect(() => {
+    saveData(data)
+  }, [data])
+
+  const value = useMemo<FinanceContextValue>(
+    () => ({
+      data,
+      setIncome: (income) => dispatch({ type: 'set-income', value: income }),
+      setEmergencyFund: (emergencyFund) =>
+        dispatch({ type: 'set-emergency-fund', value: emergencyFund }),
+      addCategory: (category) =>
+        dispatch({
+          type: 'add-category',
+          value: { ...category, id: id(), sortOrder: data.categories.length },
+        }),
+      updateCategory: (categoryId, category) =>
+        dispatch({ type: 'update-category', id: categoryId, value: category }),
+      deleteCategory: (categoryId, mode, reassignToId) =>
+        dispatch({ type: 'delete-category', id: categoryId, mode, reassignToId }),
+      moveCategory: (categoryId, direction) =>
+        dispatch({ type: 'move-category', id: categoryId, direction }),
+      addExpense: (expense) => dispatch({ type: 'add-expense', value: { ...expense, id: id() } }),
+      updateExpense: (expenseId, expense) =>
+        dispatch({ type: 'update-expense', id: expenseId, value: expense }),
+      deleteExpense: (expenseId) => dispatch({ type: 'delete-expense', id: expenseId }),
+      replaceAll: (nextData) => dispatch({ type: 'replace-all', value: nextData }),
+      resetAll: () => {
+        clearStoredData()
+        dispatch({ type: 'reset' })
+      },
+      applyHourlyIncome: (annualIncome, monthlyTakeHome) =>
+        dispatch({ type: 'apply-hourly-income', annualIncome, monthlyTakeHome }),
+    }),
+    [data],
+  )
+
+  return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>
+}
+
