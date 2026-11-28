@@ -70,10 +70,15 @@ export function Expenses() {
     [data.categories],
   )
 
-  const categoryById = useMemo(
-    () => new Map(data.categories.map((category) => [category.id, category])),
-    [data.categories],
-  )
+  const expensesByCategory = useMemo(() => {
+    const groups = new Map<string, Expense[]>()
+    for (const expense of data.expenses) {
+      const group = groups.get(expense.categoryId) ?? []
+      group.push(expense)
+      groups.set(expense.categoryId, group)
+    }
+    return groups
+  }, [data.expenses])
 
   const monthlyByCategory = useMemo(() => {
     const totals = new Map<string, number>()
@@ -115,13 +120,13 @@ export function Expenses() {
     setEditingCategoryId(null)
   }
 
-  const openExpenseForm = (expense?: Expense) => {
+  const openExpenseForm = (expense?: Expense, categoryId?: string) => {
     setEditingExpenseId(expense?.id ?? null)
     setExpenseForm({
       name: expense?.name ?? '',
       amount: String(expense?.amount ?? ''),
       frequency: expense?.frequency ?? 'monthly',
-      categoryId: expense?.categoryId ?? sortedCategories[0]?.id ?? '',
+      categoryId: expense?.categoryId ?? categoryId ?? sortedCategories[0]?.id ?? '',
       essentialMode: essentialModeFor(expense),
       notes: expense?.notes ?? '',
     })
@@ -177,8 +182,9 @@ export function Expenses() {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <span className="eyebrow">Categories</span>
+            <span className="eyebrow">Categories &amp; expenses</span>
             <h2>Your custom categories</h2>
+            <p className="panel-subtitle">Add and manage expenses inside each category.</p>
           </div>
           <button className="button primary" type="button" onClick={() => openCategoryForm()}>
             + Add category
@@ -188,18 +194,18 @@ export function Expenses() {
         {sortedCategories.length === 0 ? (
           <p className="empty-state">No categories yet. Add one to start tracking expenses.</p>
         ) : (
-          <div className="category-grid">
+          <div className="category-grid expenses-category-grid">
             {sortedCategories.map((category, index) => {
-              const expenseCount = data.expenses.filter(
-                (expense) => expense.categoryId === category.id,
-              ).length
+              const expenses = expensesByCategory.get(category.id) ?? []
               return (
-                <article className="category-card" key={category.id}>
+                <article className="category-card expense-category-card" key={category.id}>
                   <div className="category-card-head">
                     <span className="color-dot" style={{ backgroundColor: category.color }} />
                     <div>
                       <strong>{category.name}</strong>
-                      <span>{expenseCount} expenses</span>
+                      <span>
+                        {expenses.length} {expenses.length === 1 ? 'expense' : 'expenses'}
+                      </span>
                     </div>
                   </div>
                   <div className="category-card-body">
@@ -207,6 +213,74 @@ export function Expenses() {
                       {category.isEssential ? 'Essential' : 'Discretionary'}
                     </span>
                     <strong>{formatCurrency(monthlyByCategory.get(category.id) ?? 0)}/mo</strong>
+                  </div>
+                  <div className="category-expenses">
+                    <div className="category-expenses-head">
+                      <h3>Expenses</h3>
+                      <button
+                        type="button"
+                        className="button secondary small"
+                        onClick={() => openExpenseForm(undefined, category.id)}
+                        aria-label={`Add expense to ${category.name}`}
+                      >
+                        + Add expense
+                      </button>
+                    </div>
+                    {expenses.length === 0 ? (
+                      <p className="empty-state compact-empty">
+                        No expenses in this category yet.
+                      </p>
+                    ) : (
+                      <ul className="expense-list">
+                        {expenses.map((expense) => {
+                          const expenseEssential =
+                            expense.isEssentialOverride !== undefined
+                              ? expense.isEssentialOverride
+                              : category.isEssential
+                          return (
+                            <li className="expense-list-item" key={expense.id}>
+                              <div className="expense-list-main">
+                                <strong>{expense.name}</strong>
+                                <div className="expense-list-meta">
+                                  <span>
+                                    {formatCurrency(expense.amount)} ·{' '}
+                                    {FREQUENCY_LABELS[expense.frequency]}
+                                  </span>
+                                  <span>
+                                    {formatCurrency(
+                                      normalizeToMonthly(expense.amount, expense.frequency),
+                                    )}
+                                    /mo
+                                  </span>
+                                </div>
+                                {expense.notes ? <small>{expense.notes}</small> : null}
+                              </div>
+                              <span className={`tag small ${expenseEssential ? 'essential' : ''}`}>
+                                {expenseEssential ? 'Essential' : 'Discretionary'}
+                              </span>
+                              <div className="expense-row-actions">
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  onClick={() => openExpenseForm(expense)}
+                                  aria-label={`Edit ${expense.name}`}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="text-button danger-text"
+                                  onClick={() => setPendingExpenseDelete(expense)}
+                                  aria-label={`Delete ${expense.name}`}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
                   </div>
                   <div className="card-actions">
                     <button
@@ -227,13 +301,19 @@ export function Expenses() {
                     >
                       ↓
                     </button>
-                    <button type="button" className="text-button" onClick={() => openCategoryForm(category)}>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => openCategoryForm(category)}
+                      aria-label={`Edit ${category.name} category`}
+                    >
                       Edit
                     </button>
                     <button
                       type="button"
                       className="text-button danger-text"
                       onClick={() => openCategoryDelete(category)}
+                      aria-label={`Delete ${category.name} category`}
                     >
                       Delete
                     </button>
@@ -241,93 +321,6 @@ export function Expenses() {
                 </article>
               )
             })}
-          </div>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <span className="eyebrow">Expenses</span>
-            <h2>Manually entered expenses</h2>
-          </div>
-          <button
-            className="button primary"
-            type="button"
-            disabled={sortedCategories.length === 0}
-            onClick={() => openExpenseForm()}
-          >
-            + Add expense
-          </button>
-        </div>
-
-        {data.expenses.length === 0 ? (
-          <p className="empty-state">No expenses entered yet. Add one to see your monthly totals.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Expense</th>
-                  <th>Category</th>
-                  <th>Amount</th>
-                  <th>Frequency</th>
-                  <th>Monthly</th>
-                  <th>Essential</th>
-                  <th aria-label="Actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {data.expenses.map((expense) => {
-                  const category = categoryById.get(expense.categoryId)
-                  const essential =
-                    expense.isEssentialOverride !== undefined
-                      ? expense.isEssentialOverride
-                      : (category?.isEssential ?? false)
-                  return (
-                    <tr key={expense.id}>
-                      <td>
-                        <strong>{expense.name}</strong>
-                        {expense.notes ? <small>{expense.notes}</small> : null}
-                      </td>
-                      <td>
-                        <span className="category-cell">
-                          <span
-                            className="color-dot small"
-                            style={{ backgroundColor: category?.color ?? '#64748b' }}
-                          />
-                          {category?.name ?? 'Uncategorized'}
-                        </span>
-                      </td>
-                      <td>{formatCurrency(expense.amount)}</td>
-                      <td>{FREQUENCY_LABELS[expense.frequency]}</td>
-                      <td>{formatCurrency(normalizeToMonthly(expense.amount, expense.frequency))}</td>
-                      <td>
-                        <span className={`tag ${essential ? 'essential' : ''}`}>
-                          {essential ? 'Yes' : 'No'}
-                        </span>
-                      </td>
-                      <td className="row-actions">
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => openExpenseForm(expense)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="text-button danger-text"
-                          onClick={() => setPendingExpenseDelete(expense)}
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
           </div>
         )}
       </section>
