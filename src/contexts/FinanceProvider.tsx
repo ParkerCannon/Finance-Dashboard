@@ -13,7 +13,7 @@ import type {
   SavingsGoal,
   SavingsGoalInputs,
 } from '../types/finance'
-import { applyAllocationRequestUpdate } from '../lib/allocationSettings'
+import { applyAllocationRequestUpdate, reorderAllocationOrder } from '../lib/allocationSettings'
 import { savingsAllocationId } from '../lib/calculations'
 import { id } from '../lib/formatters'
 import {
@@ -54,6 +54,7 @@ type Action =
   | { type: 'set-budget-constraints'; value: Partial<BudgetConstraintsSettings> }
   | { type: 'set-allocation-request'; value: AllocationRequestUpdate }
   | { type: 'move-allocation-priority'; id: string; direction: -1 | 1 }
+  | { type: 'reorder-allocation-priority'; id: string; targetIndex: number }
   | { type: 'update-savings-goal'; id: string; value: Partial<SavingsGoalInputs> }
   | { type: 'add-savings-goal'; value: SavingsGoal }
   | { type: 'delete-savings-goal'; id: string }
@@ -208,16 +209,28 @@ function reducer(state: FinanceData, action: Action): FinanceData {
     case 'set-allocation-request':
       return applyAllocationRequestUpdate(state, action.value)
     case 'move-allocation-priority': {
-      const order = [...state.calculators.allocationOrder]
+      const order = state.calculators.allocationOrder
       const currentIndex = order.indexOf(action.id)
       const nextIndex = currentIndex + action.direction
       if (currentIndex < 0 || nextIndex < 0 || nextIndex >= order.length) return state
-      const moved = order[currentIndex]
-      order[currentIndex] = order[nextIndex]
-      order[nextIndex] = moved
       return {
         ...state,
-        calculators: { ...state.calculators, allocationOrder: order },
+        calculators: {
+          ...state.calculators,
+          allocationOrder: reorderAllocationOrder(order, action.id, nextIndex),
+        },
+      }
+    }
+    case 'reorder-allocation-priority': {
+      const nextOrder = reorderAllocationOrder(
+        state.calculators.allocationOrder,
+        action.id,
+        action.targetIndex,
+      )
+      if (nextOrder === state.calculators.allocationOrder) return state
+      return {
+        ...state,
+        calculators: { ...state.calculators, allocationOrder: nextOrder },
       }
     }
     case 'update-savings-goal':
@@ -326,6 +339,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setAllocationRequest: (update) => dispatch({ type: 'set-allocation-request', value: update }),
       moveAllocationPriority: (allocationId, direction) =>
         dispatch({ type: 'move-allocation-priority', id: allocationId, direction }),
+      reorderAllocationPriority: (allocationId, targetIndex) =>
+        dispatch({ type: 'reorder-allocation-priority', id: allocationId, targetIndex }),
       updateSavingsGoal: (goalId, value) =>
         dispatch({ type: 'update-savings-goal', id: goalId, value }),
       addSavingsGoal: () =>

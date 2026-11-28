@@ -41,6 +41,7 @@ export interface FinanceContextValue {
   setBudgetConstraints: (value: Partial<BudgetConstraintsSettings>) => void
   setAllocationRequest: (update: AllocationRequestUpdate) => void
   moveAllocationPriority: (id: string, direction: -1 | 1) => void
+  reorderAllocationPriority: (id: string, targetIndex: number) => void
   updateSavingsGoal: (id: string, value: Partial<SavingsGoalInputs>) => void
   addSavingsGoal: () => void
   deleteSavingsGoal: (id: string) => void

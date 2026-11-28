@@ -48,13 +48,37 @@ Start Vite and the localhost update server together:
 npm run dev
 ```
 
-Open:
+With defaults, open:
 
 ```txt
-http://localhost:5173
+http://127.0.0.1:5173
 ```
 
 The update API runs separately on `127.0.0.1:4173` and is proxied through Vite during development.
+
+## Configurable ports
+
+All ports resolve from environment variables. Values must be integers from `1` to `65535`.
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `VITE_PORT` | Vite development server | `5173` |
+| `API_PORT` | Local update API | `4173` |
+| `PORT` | Fallback for `API_PORT` | `4173` |
+| `PREVIEW_PORT` | `npm run preview` server | `4173` |
+| `HOST` | Bind address for Vite and the API | `127.0.0.1` |
+
+Vite dev and the update API cannot use the same port; `npm run dev` fails fast if they collide.
+
+```powershell
+$env:VITE_PORT = 5174
+$env:API_PORT = 4174
+$env:PREVIEW_PORT = 4175
+$env:HOST = '127.0.0.1'
+npm run dev
+```
+
+Open the Vite URL printed in the terminal. For a production-mode local run:
 
 ## Production build and local run
 
@@ -63,7 +87,7 @@ npm run build
 npm start
 ```
 
-Open:
+With defaults, open:
 
 ```txt
 http://127.0.0.1:4173

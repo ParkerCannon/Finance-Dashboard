@@ -87,6 +87,21 @@ export function createAllocationModeUpdate(
   }
 }
 
+export function reorderAllocationOrder(
+  order: string[],
+  allocationId: string,
+  targetIndex: number,
+): string[] {
+  const fromIndex = order.indexOf(allocationId)
+  if (fromIndex < 0 || targetIndex < 0 || targetIndex >= order.length) return order
+  if (fromIndex === targetIndex) return order
+
+  const next = [...order]
+  const [moved] = next.splice(fromIndex, 1)
+  next.splice(targetIndex, 0, moved)
+  return next
+}
+
 export function applyAllocationRequestUpdate(
   data: FinanceData,
   update: AllocationRequestUpdate,

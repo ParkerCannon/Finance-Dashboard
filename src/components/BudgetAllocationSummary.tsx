@@ -1,3 +1,5 @@
+import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { Link } from 'react-router-dom'
 import type {
   BudgetAllocationSummary as AllocationSummary,
   SurplusInputMode,
@@ -7,7 +9,9 @@ import {
   createAllocationValueUpdate,
   getAllocationEditorValue,
 } from '../lib/allocationSettings'
+import { savingsAllocationId } from '../lib/calculations'
 import { formatCurrency, formatPercent } from '../lib/formatters'
+import { allocationNavigationHref } from '../lib/navigation'
 import { useFinance } from '../hooks/useFinance'
 import { NumericTextField } from './NumericTextField'
 import { SurplusMeter } from './SurplusMeter'
@@ -23,11 +27,95 @@ interface BudgetAllocationSummaryProps {
   editable?: boolean
 }
 
+interface DropTarget {
+  id: string
+  after: boolean
+}
+
 export function BudgetAllocationSummary({
   allocation,
   editable = false,
 }: BudgetAllocationSummaryProps) {
-  const { data, setAllocationRequest } = useFinance()
+  const { data, setAllocationRequest, moveAllocationPriority, reorderAllocationPriority } =
+    useFinance()
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
+  const dragAllowedRef = useRef(false)
+
+  const rows = useMemo(() => {
+    const goalLabels = new Map(
+      data.calculators.savingsGoals.map((goal) => [
+        savingsAllocationId(goal.id),
+        goal.goalName || 'Savings goal',
+      ]),
+    )
+    const ids = [...data.calculators.allocationOrder]
+    for (const id of Object.keys(allocation.byId)) {
+      if (!ids.includes(id)) ids.push(id)
+    }
+
+    return ids.map((id) => {
+      const item = allocation.byId[id]
+      const label =
+        item?.label ??
+        (id === 'loan'
+          ? 'Loan extra principal'
+          : id === 'mortgage'
+            ? 'Mortgage extra principal'
+            : (goalLabels.get(id) ?? 'Savings goal'))
+      return { id, item, label, href: allocationNavigationHref(id) }
+    })
+  }, [allocation.byId, data.calculators.allocationOrder, data.calculators.savingsGoals])
+
+  function clearDragState() {
+    dragAllowedRef.current = false
+    setDragId(null)
+    setDropTarget(null)
+  }
+
+  function handleDragStart(event: DragEvent<HTMLLIElement>, id: string) {
+    if (!editable || !dragAllowedRef.current) {
+      event.preventDefault()
+      return
+    }
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', id)
+    setDragId(id)
+  }
+
+  function handleDragOver(event: DragEvent<HTMLLIElement>, id: string) {
+    if (!editable || !dragId) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    const bounds = event.currentTarget.getBoundingClientRect()
+    setDropTarget({ id, after: event.clientY > bounds.top + bounds.height / 2 })
+  }
+
+  function handleDrop(event: DragEvent<HTMLLIElement>) {
+    if (!editable || !dragId) return
+    event.preventDefault()
+
+    const order = data.calculators.allocationOrder
+    const fromIndex = order.indexOf(dragId)
+    const targetId = dropTarget?.id
+    const targetIndex = targetId ? order.indexOf(targetId) : -1
+    if (fromIndex >= 0 && targetIndex >= 0) {
+      let finalIndex = targetIndex + (dropTarget?.after ? 1 : 0)
+      if (finalIndex > fromIndex) finalIndex -= 1
+      reorderAllocationPriority(dragId, finalIndex)
+    }
+    clearDragState()
+  }
+
+  function handleHandleKeyDown(event: KeyboardEvent<HTMLButtonElement>, id: string) {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      moveAllocationPriority(id, -1)
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      moveAllocationPriority(id, 1)
+    }
+  }
 
   if (!allocation.enabled) {
     return (
@@ -69,102 +157,158 @@ export function BudgetAllocationSummary({
         </div>
       </div>
 
-      {allocation.allocations.length === 0 ? (
-        <p className="muted">
-          No budget-mode payoff or savings contributions are requesting Remaining income.
-        </p>
+      {rows.length === 0 ? (
+        <p className="muted">No payoff or savings claims are configured.</p>
       ) : (
         <>
-          {editable ? null : (
+          {editable ? (
+            <p className="muted allocation-priority-hint">
+              Drag the handle on the right to change global priority. Arrow keys work on the handle
+              too. Select a row to open its calculator.
+            </p>
+          ) : (
             <p className="muted">Priority order: global allocation setting on the Calculators page.</p>
           )}
-          <ul className="allocation-list">
-            {allocation.allocations.map((item, index) => {
-              const editorValue = editable
-                ? getAllocationEditorValue(data, item, allocation.remainingIncome)
+          <ul className="allocation-list" onDragEnd={clearDragState}>
+            {rows.map((row, index) => {
+              const editorValue = editable && row.item
+                ? getAllocationEditorValue(data, row.item, allocation.remainingIncome)
                 : null
               const mode = editorValue?.mode ?? 'amount'
               const detail =
-                mode === 'percent'
-                  ? `Requested ${formatPercent(item.requestedPercent ?? 0, 2)}; allocated ${formatPercent(item.effectivePercent ?? 0, 2)}`
-                  : `Requested ${formatCurrency(item.requested)}; allocated ${formatCurrency(item.effective)}`
-              const detailClass = item.clamped ? undefined : 'requested-detail'
+                mode === 'percent' && row.item
+                  ? `Requested ${formatPercent(row.item.requestedPercent ?? 0, 2)}; allocated ${formatPercent(row.item.effectivePercent ?? 0, 2)}`
+                  : row.item
+                    ? `Requested ${formatCurrency(row.item.requested)}; allocated ${formatCurrency(row.item.effective)}`
+                    : 'Inactive in current view'
+              const detailClass =
+                row.item && !row.item.clamped ? 'requested-detail' : undefined
 
               return (
                 <li
-                  key={item.id}
+                  key={row.id}
                   className={
-                    [item.clamped ? 'clamped' : '', editable ? 'allocation-row-editable' : '']
+                    [
+                      'allocation-row',
+                      row.item?.clamped ? 'clamped' : '',
+                      editable ? 'allocation-row-editable' : '',
+                      row.item ? '' : 'allocation-row-inactive',
+                      dragId === row.id ? 'allocation-row-dragging' : '',
+                      dropTarget?.id === row.id
+                        ? dropTarget.after
+                          ? 'drop-after'
+                          : 'drop-before'
+                        : '',
+                    ]
                       .filter(Boolean)
                       .join(' ') || undefined
                   }
+                  draggable={editable}
+                  onDragStart={(event) => handleDragStart(event, row.id)}
+                  onDragOver={(event) => handleDragOver(event, row.id)}
+                  onDrop={handleDrop}
                 >
-                  {editorValue ? (
+                  {row.href ? (
+                    <Link
+                      className="allocation-row-link"
+                      to={row.href}
+                      aria-label={`Open ${row.label} calculator`}
+                      title={`Open ${row.label} calculator`}
+                    />
+                  ) : null}
+
+                  <div className="allocation-row-main">
                     <div className="allocation-row-copy">
                       <span className="allocation-row-label">
-                        <em className="allocation-rank">{index + 1}</em> {item.label}
+                        <em className="allocation-rank">{index + 1}</em> {row.label}
                       </span>
                       <small className={detailClass}>
                         {detail}
-                        {item.clamped ? ' — clamped to available dollars' : ''}
+                        {row.item?.clamped ? ' — clamped to available dollars' : ''}
                       </small>
                     </div>
-                  ) : (
-                    <span>
-                      <em className="allocation-rank">{index + 1}</em> {item.label}
-                    </span>
-                  )}
 
-                  {editorValue ? (
-                    <div className="allocation-editor">
-                      <div className="allocation-mode-toggle">
-                        <ViewToggle
-                          label={`${item.label} allocation mode`}
-                          value={mode}
-                          options={allocationModeOptions}
-                          onChange={(nextMode) =>
-                            setAllocationRequest(
-                              createAllocationModeUpdate(
-                                data,
-                                item,
-                                nextMode,
-                                allocation.remainingIncome,
-                              ),
-                            )
-                          }
-                        />
+                    {editorValue && row.item ? (
+                      <div className="allocation-editor">
+                        <div className="allocation-mode-toggle">
+                          <ViewToggle
+                            label={`${row.label} allocation mode`}
+                            value={mode}
+                            options={allocationModeOptions}
+                            onChange={(nextMode) =>
+                              setAllocationRequest(
+                                createAllocationModeUpdate(
+                                  data,
+                                  row.item!,
+                                  nextMode,
+                                  allocation.remainingIncome,
+                                ),
+                              )
+                            }
+                          />
+                        </div>
+                        <div className="allocation-amount-field">
+                          <NumericTextField
+                            key={`${row.id}-${mode}`}
+                            label={`${row.label} allocation in ${mode === 'percent' ? 'percent' : 'dollars'}`}
+                            value={editorValue.value}
+                            displayValue={
+                              mode === 'percent'
+                                ? (row.item.effectivePercent ?? 0)
+                                : row.item.effective
+                            }
+                            prefix={mode === 'amount' ? '$' : undefined}
+                            suffix={mode === 'percent' ? '%' : undefined}
+                            min={0}
+                            step={mode === 'percent' ? 1 : 0.01}
+                            onChange={(value) =>
+                              setAllocationRequest(
+                                createAllocationValueUpdate(row.item!, mode, value),
+                              )
+                            }
+                          />
+                        </div>
                       </div>
-                      <div className="allocation-amount-field">
-                        <NumericTextField
-                          key={`${item.id}-${mode}`}
-                          label={`${item.label} allocation in ${mode === 'percent' ? 'percent' : 'dollars'}`}
-                          value={editorValue.value}
-                          displayValue={
-                            mode === 'percent'
-                              ? (item.effectivePercent ?? 0)
-                              : item.effective
-                          }
-                          prefix={mode === 'amount' ? '$' : undefined}
-                          suffix={mode === 'percent' ? '%' : undefined}
-                          min={0}
-                          step={mode === 'percent' ? 1 : 0.01}
-                          onChange={(value) =>
-                            setAllocationRequest(createAllocationValueUpdate(item, mode, value))
-                          }
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <strong>
-                      {formatCurrency(item.effective)}
-                      <small className={item.clamped ? undefined : 'requested-detail'}>
-                        {item.requestedPercent !== null
-                          ? `Requested ${formatPercent(item.requestedPercent)}; allocated ${formatPercent(item.effectivePercent ?? 0)}`
-                          : `Requested ${formatCurrency(item.requested)}`}
-                        {item.clamped ? ' — clamped to available dollars' : ''}
-                      </small>
-                    </strong>
-                  )}
+                    ) : row.item ? (
+                      <strong>
+                        {formatCurrency(row.item.effective)}
+                        <small className={row.item.clamped ? undefined : 'requested-detail'}>
+                          {row.item.requestedPercent !== null
+                            ? `Requested ${formatPercent(row.item.requestedPercent)}; allocated ${formatPercent(row.item.effectivePercent ?? 0)}`
+                            : `Requested ${formatCurrency(row.item.requested)}`}
+                          {row.item.clamped ? ' — clamped to available dollars' : ''}
+                        </small>
+                      </strong>
+                    ) : null}
+                  </div>
+
+                  {editable ? (
+                    <button
+                      type="button"
+                      className="allocation-drag-handle"
+                      aria-label={`Drag to reorder ${row.label}. Use arrow keys to move.`}
+                      aria-grabbed={dragId === row.id}
+                      title={`Drag to reorder ${row.label}`}
+                      onPointerDown={() => {
+                        dragAllowedRef.current = true
+                      }}
+                      onPointerUp={() => {
+                        dragAllowedRef.current = false
+                      }}
+                      onPointerCancel={() => {
+                        dragAllowedRef.current = false
+                      }}
+                      onMouseDown={() => {
+                        dragAllowedRef.current = true
+                      }}
+                      onMouseUp={() => {
+                        dragAllowedRef.current = false
+                      }}
+                      onKeyDown={(event) => handleHandleKeyDown(event, row.id)}
+                    >
+                      <span aria-hidden="true">⠿</span>
+                    </button>
+                  ) : null}
                 </li>
               )
             })}

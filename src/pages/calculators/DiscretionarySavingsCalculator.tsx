@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { BudgetAllocationSummary } from '../../components/BudgetAllocationSummary'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { DateTextField } from '../../components/DateTextField'
@@ -45,6 +46,7 @@ interface SavingsGoalCardProps {
   index: number
   total: number
   allocation: AllocationSummary
+  focused?: boolean
   onUpdate: (id: string, value: Partial<SavingsGoalInputs>) => void
   onDelete: (id: string) => void
   onMove: (id: string, direction: -1 | 1) => void
@@ -55,6 +57,7 @@ function SavingsGoalCard({
   index,
   total,
   allocation,
+  focused = false,
   onUpdate,
   onDelete,
   onMove,
@@ -110,7 +113,11 @@ function SavingsGoalCard({
       : baseHint
 
   return (
-    <section className="panel">
+    <section
+      id={`savings-goal-${goal.id}`}
+      className={`panel goal-card${focused ? ' focused-goal' : ''}`}
+      tabIndex={-1}
+    >
       <div className="goal-card-header">
         <div>
           <span className="eyebrow">
@@ -336,7 +343,17 @@ export function DiscretionarySavingsCalculator() {
     moveSavingsGoal,
   } = useFinance()
   const allocation = useBudgetAllocation()
+  const [searchParams] = useSearchParams()
+  const focusedGoalId = searchParams.get('goal')
   const goals = [...data.calculators.savingsGoals].sort((a, b) => a.sortOrder - b.sortOrder)
+
+  useEffect(() => {
+    if (!focusedGoalId) return
+    const card = document.getElementById(`savings-goal-${focusedGoalId}`)
+    if (!card) return
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    card.focus({ preventScroll: true })
+  }, [focusedGoalId])
 
   return (
     <div className="page-stack">
@@ -370,6 +387,7 @@ export function DiscretionarySavingsCalculator() {
             index={index}
             total={goals.length}
             allocation={allocation}
+            focused={goal.id === focusedGoalId}
             onUpdate={updateSavingsGoal}
             onDelete={deleteSavingsGoal}
             onMove={moveSavingsGoal}

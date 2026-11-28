@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { AllocationPrioritySettings } from '../components/AllocationPrioritySettings'
 import { BudgetAllocationSummary } from '../components/BudgetAllocationSummary'
 import { useBudgetAllocation } from '../hooks/useBudgetAllocation'
 import { useFinance } from '../hooks/useFinance'
@@ -60,13 +59,12 @@ export function Calculators() {
             Constrain payoff and savings contributions to Remaining income
             <small>
               When enabled, loan surplus, mortgage surplus, and every savings goal share the
-              Remaining income from the Expenses pie chart. The global allocation priority below
-              decides which claim is paid first; later requests are capped at what remains.
+              Remaining income from the Expenses pie chart. The priority shown in this list decides
+              which claim is paid first; later requests are capped at what remains.
             </small>
           </span>
         </label>
         <BudgetAllocationSummary allocation={allocation} editable />
-        <AllocationPrioritySettings />
       </section>
 
       <section className="panel">

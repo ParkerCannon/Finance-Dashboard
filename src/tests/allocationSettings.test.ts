@@ -4,6 +4,7 @@ import {
   createAllocationModeUpdate,
   createAllocationValueUpdate,
   getAllocationEditorValue,
+  reorderAllocationOrder,
 } from '../lib/allocationSettings'
 import {
   buildBudgetAllocationRequests,
@@ -135,6 +136,18 @@ describe('inline allocation settings', () => {
     expect(savings.calculators.savingsGoals[0].contributionMode).toBe('percent')
     expect(savings.calculators.savingsGoals[0].monthlyContributionPercent).toBe(15)
     expect(savings.calculators.savingsGoals[0].useRemainingIncome).toBe(true)
+  })
+
+  it('moves allocation ids without changing any saved request values', () => {
+    const data = allocationData()
+    const goalAllocationId = savingsAllocationId(data.calculators.savingsGoals[0].id)
+    const order = data.calculators.allocationOrder
+    const moved = reorderAllocationOrder(order, 'loan', 0)
+
+    expect(order).toEqual([goalAllocationId, 'mortgage', 'loan'])
+    expect(moved).toEqual(['loan', goalAllocationId, 'mortgage'])
+    expect(reorderAllocationOrder(order, 'loan', 2)).toBe(order)
+    expect(reorderAllocationOrder(order, 'missing', 0)).toBe(order)
   })
 
   it('does not change global priority when allocation values or modes are edited', () => {

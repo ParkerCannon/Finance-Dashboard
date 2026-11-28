@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getParentPath } from '../lib/navigation'
+import { allocationNavigationHref, getParentPath } from '../lib/navigation'
 
 describe('hierarchy navigation', () => {
   it('keeps the dashboard at the root', () => {
@@ -22,5 +22,26 @@ describe('hierarchy navigation', () => {
   it('normalizes trailing slashes', () => {
     expect(getParentPath('/calculators/loan/')).toBe('/calculators')
     expect(getParentPath('/income/')).toBe('/')
+  })
+})
+
+describe('allocation row navigation', () => {
+  it('routes payoff claims to their calculators', () => {
+    expect(allocationNavigationHref('loan')).toBe('/calculators/loan')
+    expect(allocationNavigationHref('mortgage')).toBe('/calculators/mortgage')
+  })
+
+  it('routes savings claims to their specific goal', () => {
+    expect(allocationNavigationHref('savings:goal-42')).toBe(
+      '/calculators/discretionary-savings?goal=goal-42',
+    )
+  })
+
+  it('encodes goal ids and rejects unknown claims', () => {
+    expect(allocationNavigationHref('savings:a b&c')).toBe(
+      '/calculators/discretionary-savings?goal=a%20b%26c',
+    )
+    expect(allocationNavigationHref('savings:')).toBeNull()
+    expect(allocationNavigationHref('unknown')).toBeNull()
   })
 })

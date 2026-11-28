@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getApiProxyTarget, getRuntimePorts } from '../config/ports.js'
 import { checkForUpdate, runUpdate } from './update.js'
 import {
   getCommitDate,
@@ -13,7 +14,8 @@ import {
 const serverRoot = dirname(fileURLToPath(import.meta.url))
 const projectRoot = resolve(serverRoot, '..')
 const distPath = resolve(projectRoot, 'dist')
-const port = Number(process.env.PORT ?? 4173)
+const { host, apiPort: port } = getRuntimePorts(process.env)
+const displayUrl = getApiProxyTarget(process.env)
 
 const app = express()
 app.disable('x-powered-by')
@@ -98,6 +100,6 @@ app.use((request: Request, response: Response, next: NextFunction) => {
   response.sendFile(indexPath)
 })
 
-app.listen(port, '127.0.0.1', () => {
-  console.log(`Finance ThinkDash update server running at http://127.0.0.1:${port}`)
+app.listen(port, host, () => {
+  console.log(`Finance ThinkDash update server running at ${displayUrl}`)
 })

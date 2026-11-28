@@ -93,8 +93,10 @@ export function resolveMonthlyContribution(
     : clampNonNegative(inputs.monthlyContribution)
 }
 
+export const SAVINGS_ALLOCATION_PREFIX = 'savings:'
+
 export function savingsAllocationId(goalId: string): string {
-  return `savings:${goalId}`
+  return `${SAVINGS_ALLOCATION_PREFIX}${goalId}`
 }
 
 export function resolveBudgetAllocations(
