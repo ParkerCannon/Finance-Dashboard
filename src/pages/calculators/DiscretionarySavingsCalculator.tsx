@@ -226,7 +226,11 @@ function SavingsGoalCard({
             checked={goal.useRemainingIncome || goal.contributionMode === 'percent'}
             onChange={(event) =>
               event.target.checked
-                ? onUpdate(goal.id, { useRemainingIncome: true, contributionMode: 'amount' })
+                ? onUpdate(goal.id, {
+                    useRemainingIncome: true,
+                    contributionMode: 'percent',
+                    monthlyContributionPercent: 100,
+                  })
                 : onUpdate(goal.id, {
                     useRemainingIncome: false,
                     contributionMode: 'amount',

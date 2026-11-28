@@ -51,6 +51,42 @@ describe('stored calculator settings', () => {
     expect(goal).not.toHaveProperty('allocationEditedAt')
   })
 
+  it('migrates saved dollar allocations to percent while preserving the effective amounts', () => {
+    const legacy = createDefaultData()
+    legacy.version = 6
+    legacy.income.monthlyTakeHome = 4000
+    legacy.expenses = []
+    legacy.calculators.loan.budgetExtraPrincipalMode = 'amount'
+    legacy.calculators.loan.budgetExtraPrincipal = 1000
+    legacy.calculators.mortgage.budgetExtraPrincipalMode = 'amount'
+    legacy.calculators.mortgage.budgetExtraPrincipal = 500
+    legacy.calculators.savingsGoals[0].contributionMode = 'amount'
+    legacy.calculators.savingsGoals[0].useRemainingIncome = false
+    legacy.calculators.savingsGoals[0].monthlyContribution = 2000
+
+    const data = normalizeData(JSON.parse(JSON.stringify(legacy)))
+
+    expect(data.version).toBe(DATA_VERSION)
+    expect(data.calculators.loan.budgetExtraPrincipalMode).toBe('percent')
+    expect(data.calculators.loan.budgetExtraPrincipal).toBe(25)
+    expect(data.calculators.mortgage.budgetExtraPrincipalMode).toBe('percent')
+    expect(data.calculators.mortgage.budgetExtraPrincipal).toBe(12.5)
+    expect(data.calculators.savingsGoals[0].contributionMode).toBe('percent')
+    expect(data.calculators.savingsGoals[0].monthlyContributionPercent).toBe(50)
+    expect(data.calculators.savingsGoals[0].useRemainingIncome).toBe(true)
+  })
+
+  it('keeps explicit dollar modes on data that is already current', () => {
+    const current = createDefaultData()
+    current.calculators.loan.budgetExtraPrincipalMode = 'amount'
+    current.calculators.loan.budgetExtraPrincipal = 1000
+
+    const data = normalizeData(JSON.parse(JSON.stringify(current)))
+
+    expect(data.calculators.loan.budgetExtraPrincipalMode).toBe('amount')
+    expect(data.calculators.loan.budgetExtraPrincipal).toBe(1000)
+  })
+
   it('creates defaults in the requested primary currency', () => {
     expect(createDefaultData().primaryCurrency).toBe('USD')
     expect(createDefaultData('eur').primaryCurrency).toBe('EUR')

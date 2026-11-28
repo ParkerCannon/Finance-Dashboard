@@ -12,12 +12,18 @@ import type {
   SurplusInputMode,
 } from '../types/finance'
 import { DEFAULT_CALCULATOR_ORDER, normalizeCalculatorOrder } from './calculatorOrder'
-import { savingsAllocationId } from './calculations'
+import {
+  calculateMonthlyBudget,
+  roundCurrency,
+  savingsAllocationId,
+  surplusPercentFromAmount,
+} from './calculations'
 import { DEFAULT_PRIMARY_CURRENCY, id, normalizeCurrencyCode } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
-export const DATA_VERSION = 6
+export const DATA_VERSION = 8
 const ALLOCATION_MIGRATION_VERSION = 5
+const SURPLUS_MODE_MIGRATION_VERSION = 8
 
 const LOAN_ALLOCATION_ID = 'loan'
 const MORTGAGE_ALLOCATION_ID = 'mortgage'
@@ -400,6 +406,61 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
   }
 }
 
+function migrateSurplusInputModes(data: FinanceData): FinanceData {
+  const remainingIncome = calculateMonthlyBudget(data).remainingIncome
+  const { loan, mortgage, savingsGoals } = data.calculators
+
+  const migrateExtraPrincipal = (
+    mode: SurplusInputMode,
+    amount: number | null,
+  ): { mode: SurplusInputMode; amount: number | null } => {
+    if (mode !== 'amount') return { mode, amount }
+    return {
+      mode: 'percent',
+      amount: amount === null ? null : surplusPercentFromAmount(remainingIncome, amount),
+    }
+  }
+
+  const migratedLoan = migrateExtraPrincipal(
+    loan.budgetExtraPrincipalMode,
+    loan.budgetExtraPrincipal,
+  )
+  const migratedMortgage = migrateExtraPrincipal(
+    mortgage.budgetExtraPrincipalMode,
+    mortgage.budgetExtraPrincipal,
+  )
+
+  return {
+    ...data,
+    calculators: {
+      ...data.calculators,
+      loan: {
+        ...loan,
+        budgetExtraPrincipalMode: migratedLoan.mode,
+        budgetExtraPrincipal: migratedLoan.amount,
+      },
+      mortgage: {
+        ...mortgage,
+        budgetExtraPrincipalMode: migratedMortgage.mode,
+        budgetExtraPrincipal: migratedMortgage.amount,
+      },
+      savingsGoals: savingsGoals.map((goal) => {
+        if (goal.contributionMode !== 'amount') return goal
+        const percent =
+          remainingIncome > 0
+            ? roundCurrency((Math.max(0, goal.monthlyContribution) / remainingIncome) * 100)
+            : goal.monthlyContributionPercent
+        return {
+          ...goal,
+          contributionMode: 'percent' as const,
+          monthlyContributionPercent: percent,
+          useRemainingIncome: true,
+        }
+      }),
+    },
+  }
+}
+
 export function normalizeData(value: unknown): FinanceData {
   const defaults = createDefaultData()
   if (!value || typeof value !== 'object') return defaults
@@ -461,7 +522,7 @@ export function normalizeData(value: unknown): FinanceData {
           calculators.allocationOrder,
         )
 
-  return {
+  const normalized: FinanceData = {
     version: DATA_VERSION,
     primaryCurrency: normalizeCurrencyCode(raw.primaryCurrency),
     income: {
@@ -480,6 +541,11 @@ export function normalizeData(value: unknown): FinanceData {
     },
     calculators: { ...calculators, allocationOrder },
   }
+
+  if (numberOrZero(raw.version) < SURPLUS_MODE_MIGRATION_VERSION) {
+    return migrateSurplusInputModes(normalized)
+  }
+  return normalized
 }
 
 const memoryFallback = new Map<string, string>()
