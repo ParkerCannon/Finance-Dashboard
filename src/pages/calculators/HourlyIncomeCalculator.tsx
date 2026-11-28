@@ -6,20 +6,9 @@ import { calculateHourlyIncome } from '../../lib/calculations'
 import { formatCurrency, formatNumber } from '../../lib/formatters'
 import type { EmploymentType, HourlyIncomeInputs } from '../../types/finance'
 
-const initialInputs: HourlyIncomeInputs = {
-  hourlyRate: 25,
-  employmentType: 'full-time',
-  hoursPerWeek: 40,
-  weeksWorked: 52,
-  overtimeHoursPerWeek: 0,
-  overtimeMultiplier: 1.5,
-  bonus: 0,
-  taxPercent: 0,
-}
-
 export function HourlyIncomeCalculator() {
-  const { applyHourlyIncome } = useFinance()
-  const [inputs, setInputs] = useState<HourlyIncomeInputs>(initialInputs)
+  const { data, applyHourlyIncome, setHourlyIncomeInputs } = useFinance()
+  const inputs = data.calculators.hourlyIncome
   const [applied, setApplied] = useState(false)
   const result = useMemo(() => calculateHourlyIncome(inputs), [inputs])
 
@@ -30,14 +19,13 @@ export function HourlyIncomeCalculator() {
   }, [applied])
 
   const set = <K extends keyof HourlyIncomeInputs,>(key: K, value: HourlyIncomeInputs[K]) =>
-    setInputs((current) => ({ ...current, [key]: value }))
+    setHourlyIncomeInputs({ [key]: value } as Partial<HourlyIncomeInputs>)
 
   const setEmploymentType = (type: EmploymentType) =>
-    setInputs((current) => ({
-      ...current,
+    setHourlyIncomeInputs({
       employmentType: type,
       hoursPerWeek: type === 'full-time' ? 40 : 20,
-    }))
+    })
 
   const applyToIncome = () => {
     applyHourlyIncome(result.grossAnnual, result.netMonthly)

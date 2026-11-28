@@ -46,12 +46,39 @@ export interface EmergencyFundSettings {
   fixedExpenses: FixedEmergencyExpense[]
 }
 
+export type PayoffView = 'budget' | 'manual'
+
+export interface MonthlyBudgetSummary {
+  monthlyIncome: number
+  monthlyExpenses: number
+  remainingIncome: number
+  essentialMonthlyExpenses: number
+  discretionaryIncome: number
+}
+
+export interface CalculatorSettings {
+  loan: {
+    view: PayoffView
+    inputs: LoanInputs
+    budgetExtraPrincipal: number | null
+  }
+  mortgage: {
+    view: PayoffView
+    inputs: MortgageInputs
+    budgetExtraPrincipal: number | null
+  }
+  compoundInterest: CompoundInterestInputs
+  hourlyIncome: HourlyIncomeInputs
+  savingsGoal: SavingsGoalInputs
+}
+
 export interface FinanceData {
   version: number
   income: IncomeData
   categories: Category[]
   expenses: Expense[]
   emergencyFund: EmergencyFundSettings
+  calculators: CalculatorSettings
 }
 
 export interface CategoryBreakdown {
@@ -130,6 +157,45 @@ export interface LoanResult {
   interestSaved: number
   payoffDate: string
   schedule: AmortizationRow[]
+}
+
+export interface SavingsGoalInputs {
+  goalName: string
+  targetAmount: number
+  currentSavings: number
+  monthlyContribution: number
+  useRemainingIncome: boolean
+  annualReturn: number
+  targetDate: string
+}
+
+export interface SavingsMonthRow {
+  month: number
+  balance: number
+  contributions: number
+  interest: number
+  date: string
+}
+
+export interface SavingsMilestone {
+  id: string
+  label: string
+  percent: number
+  balance: number
+  date: string
+  month: number
+}
+
+export interface SavingsGoalResult {
+  monthsToGoal: number | null
+  payoffDate: string | null
+  projectedBalance: number
+  totalContributions: number
+  totalInterest: number
+  requiredMonthlyContribution: number | null
+  schedule: SavingsMonthRow[]
+  yearly: CompoundYearRow[]
+  milestones: SavingsMilestone[]
 }
 
 export type CompoundingFrequency = 'annually' | 'semiannually' | 'quarterly' | 'monthly'

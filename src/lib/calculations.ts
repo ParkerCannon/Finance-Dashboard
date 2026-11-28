@@ -13,8 +13,12 @@ import type {
   HourlyIncomeResult,
   LoanInputs,
   LoanResult,
+  MonthlyBudgetSummary,
   MortgageInputs,
   MortgageResult,
+  SavingsGoalInputs,
+  SavingsGoalResult,
+  SavingsMilestone,
 } from '../types/finance'
 
 export const FREQUENCY_LABELS: Record<ExpenseFrequency, string> = {
@@ -63,6 +67,31 @@ export function normalizeToMonthly(amount: number, frequency: ExpenseFrequency):
 export function isExpenseEssential(expense: Expense, essentialCategoryIds: Set<string>): boolean {
   if (expense.isEssentialOverride !== undefined) return expense.isEssentialOverride
   return essentialCategoryIds.has(expense.categoryId)
+}
+
+export function calculateMonthlyBudget(data: FinanceData): MonthlyBudgetSummary {
+  const monthlyIncome =
+    clampNonNegative(data.income.monthlyTakeHome) +
+    clampNonNegative(data.income.otherMonthlyIncome)
+  const essentialCategoryIds = new Set(
+    data.categories.filter((category) => category.isEssential).map((category) => category.id),
+  )
+  let monthlyExpenses = 0
+  let essentialMonthlyExpenses = 0
+
+  for (const expense of data.expenses) {
+    const amount = normalizeToMonthly(expense.amount, expense.frequency)
+    monthlyExpenses += amount
+    if (isExpenseEssential(expense, essentialCategoryIds)) essentialMonthlyExpenses += amount
+  }
+
+  return {
+    monthlyIncome,
+    monthlyExpenses,
+    remainingIncome: Math.max(0, monthlyIncome - monthlyExpenses),
+    essentialMonthlyExpenses,
+    discretionaryIncome: Math.max(0, monthlyIncome - essentialMonthlyExpenses),
+  }
 }
 
 function dateToInputString(date: Date): string {
@@ -313,6 +342,121 @@ export function calculateCompoundInterest(inputs: CompoundInterestInputs): Compo
     totalContributions: contributions,
     totalInterest,
     yearly,
+  }
+}
+
+function monthsUntilDate(value: string): number | null {
+  if (!value || value.trim().length === 0) return null
+  const target = new Date(`${value}T00:00:00`)
+  if (Number.isNaN(target.getTime())) return null
+  const now = new Date()
+  const months =
+    (target.getFullYear() - now.getFullYear()) * 12 + (target.getMonth() - now.getMonth())
+  return Math.max(0, months)
+}
+
+function requiredSavingsContribution(target: number, current: number, months: number, rate: number): number {
+  const remaining = Math.max(0, target - current)
+  if (remaining === 0 || months <= 0) return remaining
+  if (rate === 0) return remaining / months
+  const growth = Math.pow(1 + rate, months)
+  return Math.max(0, (remaining * rate) / (growth - 1))
+}
+
+export function calculateSavingsGoal(inputs: SavingsGoalInputs): SavingsGoalResult {
+  const target = clampNonNegative(inputs.targetAmount)
+  const starting = clampNonNegative(inputs.currentSavings)
+  const contribution = clampNonNegative(inputs.monthlyContribution)
+  const monthlyRate = asNumber(inputs.annualReturn) / 100 / 12
+  const startDate = new Date()
+  const schedule: SavingsGoalResult['schedule'] = []
+  let balance = starting
+  let totalContributions = 0
+  let totalInterest = 0
+
+  for (let month = 1; month <= 1200 && balance < target; month += 1) {
+    const interest = balance * monthlyRate
+    balance += interest + contribution
+    totalContributions += contribution
+    totalInterest += interest
+    schedule.push({
+      month,
+      balance: roundCurrency(balance),
+      contributions: roundCurrency(totalContributions),
+      interest: roundCurrency(totalInterest),
+      date: addMonths(startDate, month),
+    })
+    if (balance >= target) break
+  }
+
+  const reachedRow = target <= starting ? null : schedule.find((row) => row.balance >= target)
+  const monthsToGoal = target <= starting ? 0 : reachedRow?.month ?? null
+  const payoffDate =
+    target <= starting ? dateToInputString(startDate) : reachedRow?.date ?? null
+
+  const yearly: CompoundYearRow[] = []
+  for (const row of schedule) {
+    if (row.month % 12 === 0) {
+      yearly.push({
+        year: row.month / 12,
+        contributions: row.contributions,
+        interest: row.interest,
+        balance: row.balance,
+      })
+    }
+  }
+  const lastRow = schedule[schedule.length - 1]
+  if (lastRow && lastRow.month % 12 !== 0) {
+    yearly.push({
+      year: lastRow.month / 12,
+      contributions: lastRow.contributions,
+      interest: lastRow.interest,
+      balance: lastRow.balance,
+    })
+  }
+
+  const milestones: SavingsMilestone[] = [25, 50, 75, 100]
+    .map((percent) => {
+      const threshold = (target * percent) / 100
+      if (threshold <= starting) {
+        return {
+          id: `milestone-${percent}`,
+          label: `${percent}%`,
+          percent,
+          balance: roundCurrency(starting),
+          date: dateToInputString(startDate),
+          month: 0,
+        }
+      }
+      const row = schedule.find((item) => item.balance >= threshold)
+      if (!row) return null
+      return {
+        id: `milestone-${percent}`,
+        label: `${percent}%`,
+        percent,
+        balance: row.balance,
+        date: row.date,
+        month: row.month,
+      }
+    })
+    .filter((milestone): milestone is SavingsMilestone => milestone !== null)
+
+  const deadlineMonths = monthsUntilDate(inputs.targetDate)
+  const requiredMonthlyContribution =
+    deadlineMonths === null
+      ? null
+      : requiredSavingsContribution(target, starting, deadlineMonths + 1, monthlyRate)
+
+  return {
+    monthsToGoal,
+    payoffDate,
+    projectedBalance: roundCurrency(lastRow?.balance ?? starting),
+    totalContributions: roundCurrency(totalContributions),
+    totalInterest: roundCurrency(Math.max(0, totalInterest)),
+    requiredMonthlyContribution,
+    schedule,
+    yearly,
+    milestones,
   }
 }
 

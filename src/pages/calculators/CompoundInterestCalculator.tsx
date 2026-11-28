@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { GrowthChart } from '../../components/GrowthChart'
 import { NumberField } from '../../components/NumberField'
 import { ResultTile } from '../../components/ResultTile'
+import { useFinance } from '../../hooks/useFinance'
 import { calculateCompoundInterest } from '../../lib/calculations'
 import { formatCurrency } from '../../lib/formatters'
 import type { CompoundingFrequency, CompoundInterestInputs } from '../../types/finance'
@@ -13,21 +14,13 @@ const compoundingOptions: Array<{ value: CompoundingFrequency; label: string }> 
   { value: 'monthly', label: 'Monthly' },
 ]
 
-const initialInputs: CompoundInterestInputs = {
-  initialDeposit: 1000,
-  periodicContribution: 100,
-  annualRate: 6,
-  compounding: 'monthly',
-  years: 10,
-  contributionAtBeginning: false,
-}
-
 export function CompoundInterestCalculator() {
-  const [inputs, setInputs] = useState<CompoundInterestInputs>(initialInputs)
+  const { data, setCompoundInterestInputs } = useFinance()
+  const inputs = data.calculators.compoundInterest
   const result = useMemo(() => calculateCompoundInterest(inputs), [inputs])
 
   const set = <K extends keyof CompoundInterestInputs,>(key: K, value: CompoundInterestInputs[K]) =>
-    setInputs((current) => ({ ...current, [key]: value }))
+    setCompoundInterestInputs({ [key]: value } as Partial<CompoundInterestInputs>)
 
   return (
     <div className="page-stack">

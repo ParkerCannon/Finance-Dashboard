@@ -1,14 +1,25 @@
 import type {
+  CalculatorSettings,
   Category,
+  CompoundingFrequency,
+  EmploymentType,
   Expense,
   ExpenseFrequency,
   FinanceData,
   FixedEmergencyExpense,
+  PayoffView,
 } from '../types/finance'
 import { id } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
-export const DATA_VERSION = 1
+export const DATA_VERSION = 2
+
+function todayInputValue(): string {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
 
 const VALID_FREQUENCIES: ExpenseFrequency[] = [
   'weekly',
@@ -58,6 +69,61 @@ export function createDefaultData(): FinanceData {
       currentSavings: 0,
       fixedExpenses: [],
     },
+    calculators: {
+      loan: {
+        view: 'budget',
+        inputs: {
+          principal: 10000,
+          annualRate: 12,
+          years: 2,
+          extraPrincipal: 0,
+          startDate: todayInputValue(),
+        },
+        budgetExtraPrincipal: null,
+      },
+      mortgage: {
+        view: 'budget',
+        inputs: {
+          homePrice: 350000,
+          downPayment: 70000,
+          annualRate: 6.5,
+          years: 30,
+          extraPrincipal: 0,
+          propertyTax: 300,
+          homeInsurance: 150,
+          hoa: 0,
+          pmi: 0,
+        },
+        budgetExtraPrincipal: null,
+      },
+      compoundInterest: {
+        initialDeposit: 1000,
+        periodicContribution: 100,
+        annualRate: 6,
+        compounding: 'monthly',
+        years: 10,
+        contributionAtBeginning: false,
+      },
+      hourlyIncome: {
+        hourlyRate: 25,
+        employmentType: 'full-time',
+        hoursPerWeek: 40,
+        weeksWorked: 52,
+        overtimeHoursPerWeek: 0,
+        overtimeMultiplier: 1.5,
+        bonus: 0,
+        taxPercent: 0,
+      },
+      savingsGoal: {
+        goalName: 'Savings goal',
+        targetAmount: 5000,
+        currentSavings: 0,
+        monthlyContribution: 0,
+        useRemainingIncome: true,
+        annualReturn: 0,
+        targetDate: '',
+      },
+    },
   }
 }
 
@@ -66,8 +132,105 @@ function numberOrZero(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+function numberOrDefault(value: unknown, fallback: number): number {
+  if (value === undefined || value === null) return fallback
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
 function stringOr(value: unknown, fallback: string): string {
   return typeof value === 'string' && value.length > 0 ? value : fallback
+}
+
+function numberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function payoffViewOr(value: unknown): PayoffView {
+  return value === 'manual' ? 'manual' : 'budget'
+}
+
+function compoundingOr(value: unknown): CompoundingFrequency {
+  const allowed: CompoundingFrequency[] = ['annually', 'semiannually', 'quarterly', 'monthly']
+  return allowed.includes(value as CompoundingFrequency) ? (value as CompoundingFrequency) : 'monthly'
+}
+
+function employmentTypeOr(value: unknown): EmploymentType {
+  return value === 'part-time' ? 'part-time' : 'full-time'
+}
+
+function normalizeCalculators(value: unknown, defaults: CalculatorSettings): CalculatorSettings {
+  if (!value || typeof value !== 'object') return defaults
+  const raw = value as Partial<CalculatorSettings>
+  const loan = raw.loan
+  const mortgage = raw.mortgage
+  const compound = raw.compoundInterest
+  const hourly = raw.hourlyIncome
+  const savings = raw.savingsGoal
+
+  return {
+    loan: {
+      view: payoffViewOr(loan?.view),
+      inputs: {
+        principal: numberOrDefault(loan?.inputs?.principal, defaults.loan.inputs.principal),
+        annualRate: numberOrZero(loan?.inputs?.annualRate),
+        years: numberOrDefault(loan?.inputs?.years, defaults.loan.inputs.years),
+        extraPrincipal: numberOrZero(loan?.inputs?.extraPrincipal),
+        startDate: stringOr(loan?.inputs?.startDate, defaults.loan.inputs.startDate),
+      },
+      budgetExtraPrincipal: loan ? numberOrNull(loan.budgetExtraPrincipal) : null,
+    },
+    mortgage: {
+      view: payoffViewOr(mortgage?.view),
+      inputs: {
+        homePrice: numberOrDefault(mortgage?.inputs?.homePrice, defaults.mortgage.inputs.homePrice),
+        downPayment: numberOrZero(mortgage?.inputs?.downPayment),
+        annualRate: numberOrZero(mortgage?.inputs?.annualRate),
+        years: numberOrDefault(mortgage?.inputs?.years, defaults.mortgage.inputs.years),
+        extraPrincipal: numberOrZero(mortgage?.inputs?.extraPrincipal),
+        propertyTax: numberOrZero(mortgage?.inputs?.propertyTax),
+        homeInsurance: numberOrZero(mortgage?.inputs?.homeInsurance),
+        hoa: numberOrZero(mortgage?.inputs?.hoa),
+        pmi: numberOrZero(mortgage?.inputs?.pmi),
+      },
+      budgetExtraPrincipal: mortgage ? numberOrNull(mortgage.budgetExtraPrincipal) : null,
+    },
+    compoundInterest: {
+      initialDeposit: numberOrZero(compound?.initialDeposit),
+      periodicContribution: numberOrZero(compound?.periodicContribution),
+      annualRate: numberOrZero(compound?.annualRate),
+      compounding: compoundingOr(compound?.compounding),
+      years: numberOrDefault(compound?.years, defaults.compoundInterest.years),
+      contributionAtBeginning: Boolean(compound?.contributionAtBeginning),
+    },
+    hourlyIncome: {
+      hourlyRate: numberOrDefault(hourly?.hourlyRate, defaults.hourlyIncome.hourlyRate),
+      employmentType: employmentTypeOr(hourly?.employmentType),
+      hoursPerWeek: numberOrDefault(hourly?.hoursPerWeek, defaults.hourlyIncome.hoursPerWeek),
+      weeksWorked: numberOrDefault(hourly?.weeksWorked, defaults.hourlyIncome.weeksWorked),
+      overtimeHoursPerWeek: numberOrZero(hourly?.overtimeHoursPerWeek),
+      overtimeMultiplier: numberOrDefault(
+        hourly?.overtimeMultiplier,
+        defaults.hourlyIncome.overtimeMultiplier,
+      ),
+      bonus: numberOrZero(hourly?.bonus),
+      taxPercent: numberOrZero(hourly?.taxPercent),
+    },
+    savingsGoal: {
+      goalName: stringOr(savings?.goalName, defaults.savingsGoal.goalName),
+      targetAmount: numberOrDefault(savings?.targetAmount, defaults.savingsGoal.targetAmount),
+      currentSavings: numberOrZero(savings?.currentSavings),
+      monthlyContribution: numberOrZero(savings?.monthlyContribution),
+      useRemainingIncome:
+        savings?.useRemainingIncome === undefined
+          ? defaults.savingsGoal.useRemainingIncome
+          : Boolean(savings.useRemainingIncome),
+      annualReturn: numberOrZero(savings?.annualReturn),
+      targetDate: typeof savings?.targetDate === 'string' ? savings.targetDate : '',
+    },
+  }
 }
 
 export function normalizeData(value: unknown): FinanceData {
@@ -135,6 +298,7 @@ export function normalizeData(value: unknown): FinanceData {
       currentSavings: numberOrZero(raw.emergencyFund?.currentSavings),
       fixedExpenses,
     },
+    calculators: normalizeCalculators(raw.calculators, defaults.calculators),
   }
 }
 

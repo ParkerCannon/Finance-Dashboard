@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useReducer, type ReactNode } from 'react'
 import type {
   Category,
+  CompoundInterestInputs,
   EmergencyFundSettings,
   Expense,
   FinanceData,
   FixedEmergencyExpense,
+  HourlyIncomeInputs,
   IncomeData,
+  SavingsGoalInputs,
 } from '../types/finance'
 import { id } from '../lib/formatters'
 import { clearStoredData, createDefaultData, loadData, saveData } from '../lib/storage'
@@ -32,6 +35,11 @@ type Action =
   | { type: 'replace-all'; value: FinanceData }
   | { type: 'reset' }
   | { type: 'apply-hourly-income'; annualIncome: number; monthlyTakeHome: number }
+  | { type: 'set-loan-calculator'; value: Partial<FinanceData['calculators']['loan']> }
+  | { type: 'set-mortgage-calculator'; value: Partial<FinanceData['calculators']['mortgage']> }
+  | { type: 'set-compound-interest-inputs'; value: Partial<CompoundInterestInputs> }
+  | { type: 'set-hourly-income-inputs'; value: Partial<HourlyIncomeInputs> }
+  | { type: 'set-savings-goal-inputs'; value: Partial<SavingsGoalInputs> }
 
 function reducer(state: FinanceData, action: Action): FinanceData {
   switch (action.type) {
@@ -130,6 +138,46 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           monthlyTakeHome: action.monthlyTakeHome,
         },
       }
+    case 'set-loan-calculator':
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          loan: { ...state.calculators.loan, ...action.value },
+        },
+      }
+    case 'set-mortgage-calculator':
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          mortgage: { ...state.calculators.mortgage, ...action.value },
+        },
+      }
+    case 'set-compound-interest-inputs':
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          compoundInterest: { ...state.calculators.compoundInterest, ...action.value },
+        },
+      }
+    case 'set-hourly-income-inputs':
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          hourlyIncome: { ...state.calculators.hourlyIncome, ...action.value },
+        },
+      }
+    case 'set-savings-goal-inputs':
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          savingsGoal: { ...state.calculators.savingsGoal, ...action.value },
+        },
+      }
     default:
       return state
   }
@@ -176,6 +224,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       },
       applyHourlyIncome: (annualIncome, monthlyTakeHome) =>
         dispatch({ type: 'apply-hourly-income', annualIncome, monthlyTakeHome }),
+      setLoanCalculator: (value) => dispatch({ type: 'set-loan-calculator', value }),
+      setMortgageCalculator: (value) => dispatch({ type: 'set-mortgage-calculator', value }),
+      setCompoundInterestInputs: (value) =>
+        dispatch({ type: 'set-compound-interest-inputs', value }),
+      setHourlyIncomeInputs: (value) => dispatch({ type: 'set-hourly-income-inputs', value }),
+      setSavingsGoalInputs: (value) => dispatch({ type: 'set-savings-goal-inputs', value }),
     }),
     [data],
   )

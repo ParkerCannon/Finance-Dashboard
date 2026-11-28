@@ -3,9 +3,10 @@ import { formatCurrency } from '../lib/formatters'
 
 interface GrowthChartProps {
   rows: CompoundYearRow[]
+  label?: string
 }
 
-export function GrowthChart({ rows }: GrowthChartProps) {
+export function GrowthChart({ rows, label = 'Compound interest growth chart' }: GrowthChartProps) {
   if (rows.length === 0) {
     return <p className="empty-state">Enter a positive time horizon to see the growth chart.</p>
   }
@@ -21,7 +22,7 @@ export function GrowthChart({ rows }: GrowthChartProps) {
 
   return (
     <div className="chart-svg-wrap">
-      <svg viewBox="0 0 800 260" role="img" aria-label="Compound interest growth chart">
+      <svg viewBox="0 0 800 260" role="img" aria-label={label}>
         <line x1="40" y1="220" x2="760" y2="220" className="axis" />
         <line x1="40" y1="40" x2="40" y2="220" className="axis" />
         <polygon points={area} className="chart-area" />

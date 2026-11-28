@@ -1,11 +1,14 @@
 import { createContext } from 'react'
 import type {
   Category,
+  CompoundInterestInputs,
   EmergencyFundSettings,
   Expense,
   FinanceData,
   FixedEmergencyExpense,
+  HourlyIncomeInputs,
   IncomeData,
+  SavingsGoalInputs,
 } from '../types/finance'
 
 export interface FinanceContextValue {
@@ -29,6 +32,11 @@ export interface FinanceContextValue {
   replaceAll: (value: FinanceData) => void
   resetAll: () => void
   applyHourlyIncome: (annualIncome: number, monthlyTakeHome: number) => void
+  setLoanCalculator: (value: Partial<FinanceData['calculators']['loan']>) => void
+  setMortgageCalculator: (value: Partial<FinanceData['calculators']['mortgage']>) => void
+  setCompoundInterestInputs: (value: Partial<CompoundInterestInputs>) => void
+  setHourlyIncomeInputs: (value: Partial<HourlyIncomeInputs>) => void
+  setSavingsGoalInputs: (value: Partial<SavingsGoalInputs>) => void
 }
 
 export const FinanceContext = createContext<FinanceContextValue | null>(null)

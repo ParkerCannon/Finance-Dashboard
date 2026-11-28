@@ -8,6 +8,7 @@ import { Expenses } from './pages/Expenses'
 import { Income } from './pages/Income'
 import { Settings } from './pages/Settings'
 import { CompoundInterestCalculator } from './pages/calculators/CompoundInterestCalculator'
+import { DiscretionarySavingsCalculator } from './pages/calculators/DiscretionarySavingsCalculator'
 import { HourlyIncomeCalculator } from './pages/calculators/HourlyIncomeCalculator'
 import { LoanCalculator } from './pages/calculators/LoanCalculator'
 import { MortgageCalculator } from './pages/calculators/MortgageCalculator'
@@ -26,6 +27,7 @@ export default function App() {
             <Route path="calculators/mortgage" element={<MortgageCalculator />} />
             <Route path="calculators/loan" element={<LoanCalculator />} />
             <Route path="calculators/compound-interest" element={<CompoundInterestCalculator />} />
+            <Route path="calculators/discretionary-savings" element={<DiscretionarySavingsCalculator />} />
             <Route path="calculators/hourly-income" element={<HourlyIncomeCalculator />} />
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />

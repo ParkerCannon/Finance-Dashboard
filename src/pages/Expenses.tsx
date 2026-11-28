@@ -5,7 +5,8 @@ import { MathTextArea } from '../components/MathTextArea'
 import { MathTextInput } from '../components/MathTextInput'
 import { Modal } from '../components/Modal'
 import { useFinance } from '../hooks/useFinance'
-import { calculateEmergencyFund, FREQUENCY_LABELS, normalizeToMonthly } from '../lib/calculations'
+import { useMonthlyBudget } from '../hooks/useMonthlyBudget'
+import { FREQUENCY_LABELS, normalizeToMonthly } from '../lib/calculations'
 import { formatCurrency } from '../lib/formatters'
 import { normalizeNumericInput } from '../lib/inputParsing'
 import type { Category, Expense, ExpenseFrequency } from '../types/finance'
@@ -93,11 +94,12 @@ export function Expenses() {
     return totals
   }, [data.expenses])
 
-  const monthlyIncome = useMemo(() => calculateEmergencyFund(data).monthlyIncome, [data])
+  const budget = useMonthlyBudget()
+  const monthlyIncome = budget.monthlyIncome
 
   const spendingOverview = useMemo(() => {
-    const expensesTotal = [...monthlyByCategory.values()].reduce((sum, amount) => sum + amount, 0)
-    const remainingIncome = Math.max(0, monthlyIncome - expensesTotal)
+    const expensesTotal = budget.monthlyExpenses
+    const remainingIncome = budget.remainingIncome
     const chartTotal = expensesTotal + remainingIncome
     const percentageFor = (amount: number) =>
       chartTotal > 0 ? (amount / chartTotal) * 100 : 0
@@ -130,7 +132,7 @@ export function Expenses() {
       slices,
       totalLabel: remainingIncome > 0 ? 'Monthly income' : 'Monthly expenses',
     }
-  }, [sortedCategories, monthlyByCategory, monthlyIncome])
+  }, [sortedCategories, monthlyByCategory, budget])
 
   const openCategoryForm = (category?: Category) => {
     setEditingCategoryId(category?.id ?? null)

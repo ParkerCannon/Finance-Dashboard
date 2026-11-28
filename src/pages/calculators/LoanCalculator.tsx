@@ -1,33 +1,39 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { AmortizationTable } from '../../components/AmortizationTable'
 import { DateTextField } from '../../components/DateTextField'
 import { NumberField } from '../../components/NumberField'
+import { PayoffTimeline } from '../../components/PayoffTimeline'
 import { ResultTile } from '../../components/ResultTile'
+import { ViewToggle } from '../../components/ViewToggle'
+import { useFinance } from '../../hooks/useFinance'
+import { useMonthlyBudget } from '../../hooks/useMonthlyBudget'
 import { calculateLoan } from '../../lib/calculations'
 import { formatCurrency, formatDate } from '../../lib/formatters'
-import type { LoanInputs } from '../../types/finance'
+import type { LoanInputs, PayoffView } from '../../types/finance'
 
-function todayInputValue(): string {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
-
-const initialInputs: LoanInputs = {
-  principal: 10000,
-  annualRate: 12,
-  years: 2,
-  extraPrincipal: 0,
-  startDate: todayInputValue(),
-}
+const viewOptions: Array<{ value: PayoffView; label: string }> = [
+  { value: 'budget', label: 'Budget payoff' },
+  { value: 'manual', label: 'Manual payoff' },
+]
 
 export function LoanCalculator() {
-  const [inputs, setInputs] = useState<LoanInputs>(initialInputs)
-  const result = useMemo(() => calculateLoan(inputs), [inputs])
+  const { data, setLoanCalculator } = useFinance()
+  const budget = useMonthlyBudget()
+  const { inputs, view, budgetExtraPrincipal } = data.calculators.loan
+  const baseline = useMemo(() => calculateLoan({ ...inputs, extraPrincipal: 0 }), [inputs])
+  const manualResult = useMemo(() => calculateLoan(inputs), [inputs])
 
-  const set = <K extends keyof LoanInputs,>(key: K, value: LoanInputs[K]) =>
-    setInputs((current) => ({ ...current, [key]: value }))
+  const suggestedExtra = Math.max(0, budget.remainingIncome - baseline.monthlyPayment)
+  const effectiveBudgetExtra = budgetExtraPrincipal ?? suggestedExtra
+  const budgetResult = useMemo(
+    () => calculateLoan({ ...inputs, extraPrincipal: effectiveBudgetExtra }),
+    [inputs, effectiveBudgetExtra],
+  )
+  const activeResult = view === 'budget' ? budgetResult : manualResult
+  const monthsEarlier = Math.max(0, baseline.schedule.length - activeResult.schedule.length)
+
+  const setInput = <K extends keyof LoanInputs,>(key: K, value: LoanInputs[K]) =>
+    setLoanCalculator({ inputs: { ...inputs, [key]: value } })
 
   return (
     <div className="page-stack">
@@ -43,14 +49,14 @@ export function LoanCalculator() {
             label="Loan amount"
             prefix="$"
             value={inputs.principal}
-            onChange={(value) => set('principal', value)}
+            onChange={(value) => setInput('principal', value)}
           />
           <NumberField
             label="APR"
             suffix="%"
             step={0.01}
             value={inputs.annualRate}
-            onChange={(value) => set('annualRate', value)}
+            onChange={(value) => setInput('annualRate', value)}
           />
           <NumberField
             label="Term"
@@ -58,21 +64,40 @@ export function LoanCalculator() {
             step={1}
             min={1}
             value={inputs.years}
-            onChange={(value) => set('years', value)}
+            onChange={(value) => setInput('years', value)}
           />
-          <NumberField
-            label="Extra principal / month"
-            prefix="$"
-            value={inputs.extraPrincipal}
-            onChange={(value) => set('extraPrincipal', value)}
-            hint="Applied to principal each month. Final payment is capped at the remaining balance."
-          />
+          {view === 'budget' ? (
+            <NumberField
+              label="Monthly surplus applied"
+              prefix="$"
+              value={effectiveBudgetExtra}
+              onChange={(value) => setLoanCalculator({ budgetExtraPrincipal: value })}
+              hint={`Suggested from remaining income: ${formatCurrency(suggestedExtra)}.`}
+            />
+          ) : (
+            <NumberField
+              label="Extra principal / month"
+              prefix="$"
+              value={inputs.extraPrincipal}
+              onChange={(value) => setInput('extraPrincipal', value)}
+              hint="Applied to principal each month. Final payment is capped at the remaining balance."
+            />
+          )}
           <DateTextField
             label="Start date"
             value={inputs.startDate}
-            onChange={(value) => set('startDate', value)}
+            onChange={(value) => setInput('startDate', value)}
             hint="Type YYYY-MM-DD or M/D/YYYY."
           />
+          {view === 'budget' && budgetExtraPrincipal !== null ? (
+            <button
+              className="button secondary small align-self-end"
+              type="button"
+              onClick={() => setLoanCalculator({ budgetExtraPrincipal: null })}
+            >
+              Use suggested surplus
+            </button>
+          ) : null}
         </div>
       </section>
 
@@ -82,28 +107,68 @@ export function LoanCalculator() {
             <span className="eyebrow">Results</span>
             <h2>Payment summary</h2>
           </div>
+          <ViewToggle
+            label="Loan payoff view"
+            value={view}
+            options={viewOptions}
+            onChange={(next) => setLoanCalculator({ view: next })}
+          />
         </div>
+        {view === 'budget' ? (
+          <div className="budget-strip">
+            <div>
+              <span>Monthly income</span>
+              <strong>{formatCurrency(budget.monthlyIncome)}</strong>
+            </div>
+            <div>
+              <span>Monthly expenses</span>
+              <strong>{formatCurrency(budget.monthlyExpenses)}</strong>
+            </div>
+            <div>
+              <span>Remaining income</span>
+              <strong>{formatCurrency(budget.remainingIncome)}</strong>
+            </div>
+            <div>
+              <span>Applied to principal</span>
+              <strong>{formatCurrency(effectiveBudgetExtra)}</strong>
+            </div>
+          </div>
+        ) : null}
         <div className="result-grid">
-          <ResultTile label="Monthly payment" value={formatCurrency(result.monthlyPayment)} emphasis />
+          <ResultTile
+            label="Monthly payment"
+            value={formatCurrency(activeResult.monthlyPayment)}
+            emphasis
+          />
           <ResultTile
             label="Payment with extra"
-            value={formatCurrency(result.monthlyPaymentWithExtra)}
+            value={formatCurrency(activeResult.monthlyPaymentWithExtra)}
           />
-          <ResultTile label="Total interest" value={formatCurrency(result.totalInterest)} />
-          <ResultTile label="Interest saved" value={formatCurrency(result.interestSaved)} />
-          <ResultTile label="Total repayment" value={formatCurrency(result.totalRepayment)} />
-          <ResultTile label="Payoff date" value={formatDate(result.payoffDate)} />
+          <ResultTile label="Total interest" value={formatCurrency(activeResult.totalInterest)} />
+          <ResultTile label="Interest saved" value={formatCurrency(activeResult.interestSaved)} />
+          <ResultTile
+            label="Total repayment"
+            value={formatCurrency(activeResult.totalRepayment)}
+          />
+          <ResultTile label="Payoff date" value={formatDate(activeResult.payoffDate)} />
         </div>
         <p className="muted">
           Uses a standard amortizing loan formula with monthly compounding of the stated APR.
         </p>
-        {inputs.extraPrincipal > 0 ? (
-          <p className="muted">
-            Extra principal adds {formatCurrency(inputs.extraPrincipal)} per month and totals{' '}
-            {formatCurrency(result.totalExtraPrincipal)} over the life of this schedule. The bar in
-            each schedule row shows how much of that month&apos;s payment goes to principal.
-          </p>
-        ) : null}
+        <p className="muted">
+          In {view === 'budget' ? 'budget' : 'manual'} mode, this schedule pays off {monthsEarlier}{' '}
+          months earlier than the standard schedule.
+        </p>
+      </section>
+
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <span className="eyebrow">Timeline</span>
+            <h2>Payoff projection</h2>
+          </div>
+        </div>
+        <PayoffTimeline baseline={baseline.schedule} accelerated={activeResult.schedule} />
       </section>
 
       <section className="panel">
@@ -113,7 +178,7 @@ export function LoanCalculator() {
             <h2>Amortization</h2>
           </div>
         </div>
-        <AmortizationTable rows={result.schedule} />
+        <AmortizationTable rows={activeResult.schedule} />
       </section>
     </div>
   )

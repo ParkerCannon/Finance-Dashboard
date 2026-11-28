@@ -1,29 +1,38 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { AmortizationTable } from '../../components/AmortizationTable'
 import { NumberField } from '../../components/NumberField'
+import { PayoffTimeline } from '../../components/PayoffTimeline'
 import { ResultTile } from '../../components/ResultTile'
+import { ViewToggle } from '../../components/ViewToggle'
+import { useFinance } from '../../hooks/useFinance'
+import { useMonthlyBudget } from '../../hooks/useMonthlyBudget'
 import { calculateMortgage } from '../../lib/calculations'
 import { formatCurrency, formatDate } from '../../lib/formatters'
-import type { MortgageInputs } from '../../types/finance'
+import type { MortgageInputs, PayoffView } from '../../types/finance'
 
-const initialInputs: MortgageInputs = {
-  homePrice: 350000,
-  downPayment: 70000,
-  annualRate: 6.5,
-  years: 30,
-  extraPrincipal: 0,
-  propertyTax: 300,
-  homeInsurance: 150,
-  hoa: 0,
-  pmi: 0,
-}
+const viewOptions: Array<{ value: PayoffView; label: string }> = [
+  { value: 'budget', label: 'Budget payoff' },
+  { value: 'manual', label: 'Manual payoff' },
+]
 
 export function MortgageCalculator() {
-  const [inputs, setInputs] = useState<MortgageInputs>(initialInputs)
-  const result = useMemo(() => calculateMortgage(inputs), [inputs])
+  const { data, setMortgageCalculator } = useFinance()
+  const budget = useMonthlyBudget()
+  const { inputs, view, budgetExtraPrincipal } = data.calculators.mortgage
+  const baseline = useMemo(() => calculateMortgage({ ...inputs, extraPrincipal: 0 }), [inputs])
+  const manualResult = useMemo(() => calculateMortgage(inputs), [inputs])
 
-  const set = <K extends keyof MortgageInputs,>(key: K, value: MortgageInputs[K]) =>
-    setInputs((current) => ({ ...current, [key]: value }))
+  const suggestedExtra = Math.max(0, budget.remainingIncome - baseline.totalMonthlyPayment)
+  const effectiveBudgetExtra = budgetExtraPrincipal ?? suggestedExtra
+  const budgetResult = useMemo(
+    () => calculateMortgage({ ...inputs, extraPrincipal: effectiveBudgetExtra }),
+    [inputs, effectiveBudgetExtra],
+  )
+  const activeResult = view === 'budget' ? budgetResult : manualResult
+  const monthsEarlier = Math.max(0, baseline.schedule.length - activeResult.schedule.length)
+
+  const setInput = <K extends keyof MortgageInputs,>(key: K, value: MortgageInputs[K]) =>
+    setMortgageCalculator({ inputs: { ...inputs, [key]: value } })
 
   return (
     <div className="page-stack">
@@ -39,20 +48,20 @@ export function MortgageCalculator() {
             label="Home price"
             prefix="$"
             value={inputs.homePrice}
-            onChange={(value) => set('homePrice', value)}
+            onChange={(value) => setInput('homePrice', value)}
           />
           <NumberField
             label="Down payment"
             prefix="$"
             value={inputs.downPayment}
-            onChange={(value) => set('downPayment', value)}
+            onChange={(value) => setInput('downPayment', value)}
           />
           <NumberField
             label="Interest rate"
             suffix="%"
             step={0.01}
             value={inputs.annualRate}
-            onChange={(value) => set('annualRate', value)}
+            onChange={(value) => setInput('annualRate', value)}
           />
           <NumberField
             label="Loan term"
@@ -60,42 +69,61 @@ export function MortgageCalculator() {
             step={1}
             min={1}
             value={inputs.years}
-            onChange={(value) => set('years', value)}
+            onChange={(value) => setInput('years', value)}
           />
         </div>
         <h3 className="section-subtitle">Monthly additional costs</h3>
         <div className="form-grid">
-          <NumberField
-            label="Extra principal / month"
-            prefix="$"
-            value={inputs.extraPrincipal}
-            onChange={(value) => set('extraPrincipal', value)}
-            hint="Applied to principal each month. Final payment is capped at the remaining balance."
-          />
+          {view === 'budget' ? (
+            <NumberField
+              label="Monthly surplus applied"
+              prefix="$"
+              value={effectiveBudgetExtra}
+              onChange={(value) => setMortgageCalculator({ budgetExtraPrincipal: value })}
+              hint={`Suggested after all mortgage costs: ${formatCurrency(suggestedExtra)}.`}
+            />
+          ) : (
+            <NumberField
+              label="Extra principal / month"
+              prefix="$"
+              value={inputs.extraPrincipal}
+              onChange={(value) => setInput('extraPrincipal', value)}
+              hint="Applied to principal each month. Final payment is capped at the remaining balance."
+            />
+          )}
           <NumberField
             label="Property tax"
             prefix="$"
             value={inputs.propertyTax}
-            onChange={(value) => set('propertyTax', value)}
+            onChange={(value) => setInput('propertyTax', value)}
           />
           <NumberField
             label="Home insurance"
             prefix="$"
             value={inputs.homeInsurance}
-            onChange={(value) => set('homeInsurance', value)}
+            onChange={(value) => setInput('homeInsurance', value)}
           />
           <NumberField
             label="HOA fees"
             prefix="$"
             value={inputs.hoa}
-            onChange={(value) => set('hoa', value)}
+            onChange={(value) => setInput('hoa', value)}
           />
           <NumberField
             label="PMI"
             prefix="$"
             value={inputs.pmi}
-            onChange={(value) => set('pmi', value)}
+            onChange={(value) => setInput('pmi', value)}
           />
+          {view === 'budget' && budgetExtraPrincipal !== null ? (
+            <button
+              className="button secondary small align-self-end"
+              type="button"
+              onClick={() => setMortgageCalculator({ budgetExtraPrincipal: null })}
+            >
+              Use suggested surplus
+            </button>
+          ) : null}
         </div>
       </section>
 
@@ -105,30 +133,73 @@ export function MortgageCalculator() {
             <span className="eyebrow">Results</span>
             <h2>Estimated monthly payment</h2>
           </div>
+          <ViewToggle
+            label="Mortgage payoff view"
+            value={view}
+            options={viewOptions}
+            onChange={(next) => setMortgageCalculator({ view: next })}
+          />
         </div>
+        {view === 'budget' ? (
+          <div className="budget-strip">
+            <div>
+              <span>Monthly income</span>
+              <strong>{formatCurrency(budget.monthlyIncome)}</strong>
+            </div>
+            <div>
+              <span>Monthly expenses</span>
+              <strong>{formatCurrency(budget.monthlyExpenses)}</strong>
+            </div>
+            <div>
+              <span>Remaining income</span>
+              <strong>{formatCurrency(budget.remainingIncome)}</strong>
+            </div>
+            <div>
+              <span>Mortgage costs</span>
+              <strong>{formatCurrency(baseline.totalMonthlyPayment)}</strong>
+            </div>
+            <div>
+              <span>Surplus to principal</span>
+              <strong>{formatCurrency(effectiveBudgetExtra)}</strong>
+            </div>
+          </div>
+        ) : null}
         <div className="result-grid">
-          <ResultTile label="Total monthly payment" value={formatCurrency(result.totalMonthlyPayment)} emphasis />
-          <ResultTile label="Principal & interest" value={formatCurrency(result.principalAndInterest)} />
+          <ResultTile
+            label="Total monthly payment"
+            value={formatCurrency(activeResult.totalMonthlyPayment)}
+            emphasis
+          />
+          <ResultTile
+            label="Principal & interest"
+            value={formatCurrency(activeResult.principalAndInterest)}
+          />
           <ResultTile
             label="P&I with extra"
-            value={formatCurrency(result.principalAndInterestWithExtra)}
+            value={formatCurrency(activeResult.principalAndInterestWithExtra)}
           />
-          <ResultTile label="Loan amount" value={formatCurrency(result.loanAmount)} />
-          <ResultTile label="Total interest" value={formatCurrency(result.totalInterest)} />
-          <ResultTile label="Interest saved" value={formatCurrency(result.interestSaved)} />
-          <ResultTile label="Payoff date" value={formatDate(result.payoffDate)} />
+          <ResultTile label="Loan amount" value={formatCurrency(activeResult.loanAmount)} />
+          <ResultTile label="Total interest" value={formatCurrency(activeResult.totalInterest)} />
+          <ResultTile label="Interest saved" value={formatCurrency(activeResult.interestSaved)} />
+          <ResultTile label="Payoff date" value={formatDate(activeResult.payoffDate)} />
         </div>
         <p className="muted">
           Estimates only. Lender calculations, escrow adjustments, and insurance costs may differ.
         </p>
-        {inputs.extraPrincipal > 0 ? (
-          <p className="muted">
-            Extra principal adds {formatCurrency(inputs.extraPrincipal)} per month to the loan
-            payoff and totals {formatCurrency(result.totalExtraPrincipal)} over the life of this
-            schedule. The bar in each schedule row shows how much of that month&apos;s P&amp;I
-            payment goes to principal.
-          </p>
-        ) : null}
+        <p className="muted">
+          In {view === 'budget' ? 'budget' : 'manual'} mode, this schedule pays off {monthsEarlier}{' '}
+          months earlier than the standard schedule.
+        </p>
+      </section>
+
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <span className="eyebrow">Timeline</span>
+            <h2>Payoff projection</h2>
+          </div>
+        </div>
+        <PayoffTimeline baseline={baseline.schedule} accelerated={activeResult.schedule} />
       </section>
 
       <section className="panel">
@@ -138,7 +209,7 @@ export function MortgageCalculator() {
             <h2>Amortization</h2>
           </div>
         </div>
-        <AmortizationTable rows={result.schedule} />
+        <AmortizationTable rows={activeResult.schedule} />
       </section>
     </div>
   )

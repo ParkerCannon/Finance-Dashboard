@@ -4,11 +4,62 @@ import {
   calculateEmergencyFund,
   calculateHourlyIncome,
   calculateLoan,
+  calculateMonthlyBudget,
   calculateMortgage,
+  calculateSavingsGoal,
   normalizeToMonthly,
 } from '../lib/calculations'
 import { createDefaultData } from '../lib/storage'
-import type { FinanceData } from '../types/finance'
+import type { FinanceData, SavingsGoalInputs } from '../types/finance'
+
+function budgetData(monthlyIncome: number, monthlyExpenses: number): FinanceData {
+  const base = createDefaultData()
+  return {
+    ...base,
+    income: {
+      monthlyTakeHome: monthlyIncome,
+      annualIncome: monthlyIncome * 12,
+      otherMonthlyIncome: 0,
+    },
+    categories: [
+      { id: 'essential', name: 'Essential', color: '#22c55e', isEssential: true, sortOrder: 0 },
+    ],
+    expenses:
+      monthlyExpenses > 0
+        ? [
+            {
+              id: 'expense',
+              name: 'Monthly expense',
+              amount: monthlyExpenses,
+              frequency: 'monthly',
+              categoryId: 'essential',
+            },
+          ]
+        : [],
+  }
+}
+
+function dateInputMonthsFromNow(months: number): string {
+  const date = new Date()
+  date.setDate(1)
+  date.setMonth(date.getMonth() + months)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function savingsInputs(overrides: Partial<SavingsGoalInputs> = {}): SavingsGoalInputs {
+  return {
+    goalName: 'Test goal',
+    targetAmount: 1200,
+    currentSavings: 200,
+    monthlyContribution: 100,
+    useRemainingIncome: false,
+    annualReturn: 0,
+    targetDate: '',
+    ...overrides,
+  }
+}
 
 describe('frequency normalization', () => {
   it('converts common expense frequencies to monthly amounts', () => {
@@ -370,5 +421,152 @@ describe('emergency fund calculations', () => {
     }
 
     expect(calculateEmergencyFund(data).essentialMonthlyExpenses).toBe(100)
+  })
+})
+
+describe('monthly budget calculations', () => {
+  it('normalizes income and recurring expenses into remaining income', () => {
+    const base = createDefaultData()
+    const data: FinanceData = {
+      ...base,
+      income: {
+        monthlyTakeHome: 5000,
+        annualIncome: 60000,
+        otherMonthlyIncome: 500,
+      },
+      categories: [
+        { id: 'essential', name: 'Essential', color: '#22c55e', isEssential: true, sortOrder: 0 },
+        { id: 'optional', name: 'Optional', color: '#64748b', isEssential: false, sortOrder: 1 },
+      ],
+      expenses: [
+        {
+          id: 'rent',
+          name: 'Rent',
+          amount: 2500,
+          frequency: 'monthly',
+          categoryId: 'essential',
+        },
+        {
+          id: 'insurance',
+          name: 'Insurance',
+          amount: 1200,
+          frequency: 'yearly',
+          categoryId: 'essential',
+        },
+        {
+          id: 'streaming',
+          name: 'Streaming',
+          amount: 50,
+          frequency: 'monthly',
+          categoryId: 'optional',
+        },
+        {
+          id: 'repair',
+          name: 'One-time repair',
+          amount: 900,
+          frequency: 'one-time',
+          categoryId: 'essential',
+        },
+      ],
+    }
+
+    const budget = calculateMonthlyBudget(data)
+
+    expect(budget.monthlyIncome).toBe(5500)
+    expect(budget.monthlyExpenses).toBe(2650)
+    expect(budget.essentialMonthlyExpenses).toBe(2600)
+    expect(budget.remainingIncome).toBe(2850)
+    expect(budget.discretionaryIncome).toBe(2900)
+  })
+
+  it('clamps remaining income at zero when expenses exceed income', () => {
+    const budget = calculateMonthlyBudget(budgetData(1000, 1500))
+
+    expect(budget.remainingIncome).toBe(0)
+    expect(budget.discretionaryIncome).toBe(0)
+  })
+})
+
+describe('budget-based payoff projections', () => {
+  it('uses remaining income above the standard loan payment as extra principal', () => {
+    const budget = calculateMonthlyBudget(budgetData(5000, 3800))
+    const inputs = createDefaultData().calculators.loan.inputs
+    const base = calculateLoan(inputs)
+    const suggestedExtra = Math.max(0, budget.remainingIncome - base.monthlyPayment)
+    const accelerated = calculateLoan({ ...inputs, extraPrincipal: suggestedExtra })
+
+    expect(budget.remainingIncome).toBe(1200)
+    expect(suggestedExtra).toBeGreaterThan(0)
+    expect(accelerated.schedule[0].extraPrincipal).toBeCloseTo(suggestedExtra, 2)
+    expect(accelerated.schedule.length).toBeLessThan(base.schedule.length)
+    expect(accelerated.totalInterest).toBeLessThan(base.totalInterest)
+  })
+
+  it('subtracts every mortgage cost before applying remaining income to principal', () => {
+    const budget = calculateMonthlyBudget(budgetData(5000, 2500))
+    const inputs = {
+      homePrice: 200000,
+      downPayment: 0,
+      annualRate: 6,
+      years: 30,
+      extraPrincipal: 0,
+      propertyTax: 300,
+      homeInsurance: 150,
+      hoa: 75,
+      pmi: 100,
+    }
+    const base = calculateMortgage(inputs)
+    const suggestedExtra = Math.max(0, budget.remainingIncome - base.totalMonthlyPayment)
+    const accelerated = calculateMortgage({ ...inputs, extraPrincipal: suggestedExtra })
+
+    expect(base.totalMonthlyPayment).toBeCloseTo(1824.1, 2)
+    expect(suggestedExtra).toBeCloseTo(675.9, 2)
+    expect(accelerated.schedule[0].extraPrincipal).toBeCloseTo(suggestedExtra, 2)
+    expect(accelerated.totalMonthlyPayment).toBeCloseTo(
+      base.totalMonthlyPayment + suggestedExtra,
+      2,
+    )
+    expect(accelerated.schedule.length).toBeLessThan(base.schedule.length)
+    expect(accelerated.totalInterest).toBeLessThan(base.totalInterest)
+  })
+})
+
+describe('discretionary savings calculator', () => {
+  it('projects a zero-interest goal and milestone dates', () => {
+    const result = calculateSavingsGoal(savingsInputs())
+
+    expect(result.monthsToGoal).toBe(10)
+    expect(result.projectedBalance).toBeCloseTo(1200, 6)
+    expect(result.totalContributions).toBeCloseTo(1000, 6)
+    expect(result.totalInterest).toBe(0)
+    expect(result.requiredMonthlyContribution).toBeNull()
+    expect(result.milestones).toHaveLength(4)
+    expect(result.milestones[0].label).toBe('25%')
+    expect(result.milestones[3].month).toBe(10)
+  })
+
+  it('reports goals that are already reached without adding more contributions', () => {
+    const result = calculateSavingsGoal(
+      savingsInputs({ targetAmount: 1000, currentSavings: 1200 }),
+    )
+
+    expect(result.monthsToGoal).toBe(0)
+    expect(result.schedule).toHaveLength(0)
+    expect(result.projectedBalance).toBe(1200)
+    expect(result.totalContributions).toBe(0)
+    expect(result.milestones).toHaveLength(4)
+    expect(result.milestones.every((milestone) => milestone.month === 0)).toBe(true)
+  })
+
+  it('calculates the contribution required for an optional target date', () => {
+    const result = calculateSavingsGoal(
+      savingsInputs({
+        targetAmount: 1000,
+        currentSavings: 100,
+        targetDate: dateInputMonthsFromNow(3),
+      }),
+    )
+
+    expect(result.requiredMonthlyContribution).toBeCloseTo(225, 2)
   })
 })

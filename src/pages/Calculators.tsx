@@ -14,6 +14,12 @@ const calculators = [
     description: 'Calculate monthly payments, total interest, payoff date, and amortization.',
   },
   {
+    to: '/calculators/discretionary-savings',
+    icon: '◎',
+    title: 'Discretionary savings',
+    description: 'Turn remaining monthly income into a dated goal with milestones and projections.',
+  },
+  {
     to: '/calculators/compound-interest',
     icon: '↗',
     title: 'Compound interest',
