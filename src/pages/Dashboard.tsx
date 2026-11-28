@@ -11,10 +11,6 @@ import {
   calculateSavingsGoal,
   savingsAllocationId,
 } from '../lib/calculations'
-import {
-  EMERGENCY_FUND_GOAL_ID,
-  normalizeDashboardGoalOrder,
-} from '../lib/dashboardOrder'
 import { formatCurrency, formatDate, formatNumber } from '../lib/formatters'
 
 function formatDuration(months: number | null): string {
@@ -28,7 +24,7 @@ function formatDuration(months: number | null): string {
 }
 
 export function Dashboard() {
-  const { data, reorderDashboardGoal } = useFinance()
+  const { data, reorderSavingsAllocation } = useFinance()
   const allocation = useBudgetAllocation()
   const summary = calculateEmergencyFund(data)
   const incomeTarget = (summary.incomeLowTarget + summary.incomeHighTarget) / 2
@@ -40,24 +36,20 @@ export function Dashboard() {
   const goals = [...data.calculators.savingsGoals].sort(
     (a, b) => allocationIndex(a.id) - allocationIndex(b.id) || a.sortOrder - b.sortOrder,
   )
-  const goalById = new Map(goals.map((goal) => [savingsAllocationId(goal.id), goal]))
-  const dashboardIds = normalizeDashboardGoalOrder(
-    data.calculators.dashboardGoalOrder,
-    data.calculators.savingsGoals,
-    data.calculators.allocationOrder,
-  )
-  const dashboardDrag = useDragReorder({
-    onReorder: (goalId, targetIndex) => reorderDashboardGoal(goalId, targetIndex),
+  const goalIds = goals.map((goal) => savingsAllocationId(goal.id))
+  const goalDrag = useDragReorder({
+    onReorder: (allocationId, targetIndex) =>
+      reorderSavingsAllocation(allocationId, targetIndex),
   })
 
   function handleGoalKeyDown(
     event: KeyboardEvent<HTMLLIElement>,
-    goalId: string,
+    allocationId: string,
     index: number,
   ) {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
-    reorderDashboardGoal(goalId, index + (event.key === 'ArrowDown' ? 1 : -1))
+    reorderSavingsAllocation(allocationId, index + (event.key === 'ArrowDown' ? 1 : -1))
   }
 
   const targetMonths = data.emergencyFund.targetMonths
@@ -111,44 +103,8 @@ export function Dashboard() {
           ) : null}
 
           <ol className="dashboard-goals">
-            {dashboardIds.map((goalId, index) => {
-              if (goalId === EMERGENCY_FUND_GOAL_ID) {
-                return (
-                  <li
-                    className={`${dashboardDrag.itemClass(goalId)} dashboard-goal-row emergency-fund-goal`}
-                    key={goalId}
-                    draggable
-                    tabIndex={0}
-                    aria-label="Emergency fund. Drag to reorder, or use arrow keys."
-                    title="Drag to reorder"
-                    onDragStart={(event) => dashboardDrag.start(event, goalId)}
-                    onDragOver={(event) => dashboardDrag.over(event, goalId)}
-                    onDrop={(event) => dashboardDrag.drop(event, dashboardIds)}
-                    onDragEnd={dashboardDrag.reset}
-                    onKeyDown={(event) => handleGoalKeyDown(event, goalId, index)}
-                  >
-                    <div className="dashboard-goal-heading">
-                      <strong>Emergency fund</strong>
-                      <span>{formatCurrency(summary.currentSavings)} saved</span>
-                    </div>
-                    <ProgressBar label="Emergency fund progress" value={emergencyProgress} />
-                    <div className="dashboard-goal-meta">
-                      <span>Target: {formatCurrency(primaryTarget)}</span>
-                      <span>
-                        Timeline: {formatNumber(summary.monthsCovered)} / {formatNumber(targetMonths)}{' '}
-                        months covered
-                      </span>
-                      <Link className="text-link" to="/emergency-fund">
-                        Open planner →
-                      </Link>
-                    </div>
-                  </li>
-                )
-              }
-
-              const goal = goalById.get(goalId)
-              if (!goal) return null
-              const goalAllocation = allocation.byId[goalId]
+            {goals.map((goal) => {
+              const goalAllocation = allocation.byId[savingsAllocationId(goal.id)]
               const monthlyContribution = goalAllocation?.effective ?? 0
               const projection = calculateSavingsGoal({
                 ...goal,
@@ -157,17 +113,23 @@ export function Dashboard() {
 
               return (
                 <li
-                  className={`${dashboardDrag.itemClass(goalId)} dashboard-goal-row`}
-                  key={goalId}
+                  className={`${goalDrag.itemClass(savingsAllocationId(goal.id))} dashboard-goal-row`}
+                  key={goal.id}
                   draggable
                   tabIndex={0}
                   aria-label={`${goal.goalName || 'Savings goal'}. Drag to reorder, or use arrow keys.`}
                   title="Drag to reorder"
-                  onDragStart={(event) => dashboardDrag.start(event, goalId)}
-                  onDragOver={(event) => dashboardDrag.over(event, goalId)}
-                  onDrop={(event) => dashboardDrag.drop(event, dashboardIds)}
-                  onDragEnd={dashboardDrag.reset}
-                  onKeyDown={(event) => handleGoalKeyDown(event, goalId, index)}
+                  onDragStart={(event) => goalDrag.start(event, savingsAllocationId(goal.id))}
+                  onDragOver={(event) => goalDrag.over(event, savingsAllocationId(goal.id))}
+                  onDrop={(event) => goalDrag.drop(event, goalIds)}
+                  onDragEnd={goalDrag.reset}
+                  onKeyDown={(event) =>
+                    handleGoalKeyDown(
+                      event,
+                      savingsAllocationId(goal.id),
+                      goalIds.indexOf(savingsAllocationId(goal.id)),
+                    )
+                  }
                 >
                   <div className="dashboard-goal-heading">
                     <strong>{goal.goalName || 'Savings goal'}</strong>
@@ -187,6 +149,24 @@ export function Dashboard() {
                 </li>
               )
             })}
+
+            <li className="dashboard-goal-row emergency-fund-goal">
+              <div className="dashboard-goal-heading">
+                <strong>Emergency fund</strong>
+                <span>{formatCurrency(summary.currentSavings)} saved</span>
+              </div>
+              <ProgressBar label="Emergency fund progress" value={emergencyProgress} />
+              <div className="dashboard-goal-meta">
+                <span>Target: {formatCurrency(primaryTarget)}</span>
+                <span>
+                  Timeline: {formatNumber(summary.monthsCovered)} / {formatNumber(targetMonths)}{' '}
+                  months covered
+                </span>
+                <Link className="text-link" to="/emergency-fund">
+                  Open planner →
+                </Link>
+              </div>
+            </li>
           </ol>
         </section>
 

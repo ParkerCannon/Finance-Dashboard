@@ -7,10 +7,8 @@ import type {
 import {
   createAllocationModeUpdate,
   createAllocationValueUpdate,
-  createSavingsPairUpdate,
   formatAllocationDetail,
   getAllocationEditorValue,
-  getSavingsAllocationPair,
 } from '../lib/allocationSettings'
 import { savingsAllocationId } from '../lib/calculations'
 import { formatCurrency, formatPercent } from '../lib/formatters'
@@ -39,13 +37,8 @@ export function BudgetAllocationSummary({
   allocation,
   editable = false,
 }: BudgetAllocationSummaryProps) {
-  const {
-    data,
-    setAllocationRequest,
-    moveAllocationPriority,
-    reorderAllocationPriority,
-    updateSavingsGoal,
-  } = useFinance()
+  const { data, setAllocationRequest, moveAllocationPriority, reorderAllocationPriority } =
+    useFinance()
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const dragAllowedRef = useRef(false)
@@ -182,10 +175,6 @@ export function BudgetAllocationSummary({
               const editorValue = editable && row.item
                 ? getAllocationEditorValue(data, row.item, allocation.remainingIncome)
                 : null
-              const pair =
-                editable && row.item && row.id.startsWith('savings:')
-                  ? getSavingsAllocationPair(data, row.id)
-                  : null
               const mode = editorValue?.mode ?? 'amount'
               const detail = row.item
                 ? formatAllocationDetail(row.item, mode)
@@ -256,76 +245,27 @@ export function BudgetAllocationSummary({
                             }
                           />
                         </div>
-                        {pair ? (
-                          <div className="allocation-fields">
-                            <div className="allocation-amount-field">
-                              <NumericTextField
-                                key={`${row.id}-${mode}`}
-                                label={`${row.label} allocation in ${mode === 'percent' ? 'percent' : 'dollars'}`}
-                                value={editorValue.value}
-                                displayValue={editorValue.value}
-                                prefix={mode === 'amount' ? '$' : undefined}
-                                suffix={mode === 'percent' ? '%' : undefined}
-                                min={0}
-                                step={mode === 'percent' ? 1 : 0.01}
-                                onChange={(value) => {
-                                  const update = createSavingsPairUpdate(
-                                    data,
-                                    row.id,
-                                    mode,
-                                    value,
-                                    allocation.remainingIncome,
-                                  )
-                                  if (update) updateSavingsGoal(update.goalId, update.patch)
-                                }}
-                              />
-                            </div>
-                            <div className="allocation-amount-field paired">
-                              <NumericTextField
-                                key={`${row.id}-paired-${mode}`}
-                                label={`${row.label} allocation in ${mode === 'percent' ? 'dollars' : 'percent'}`}
-                                value={mode === 'percent' ? pair.amount : pair.percent}
-                                displayValue={mode === 'percent' ? pair.amount : pair.percent}
-                                prefix={mode === 'percent' ? '$' : undefined}
-                                suffix={mode === 'amount' ? '%' : undefined}
-                                min={0}
-                                step={mode === 'percent' ? 0.01 : 1}
-                                onChange={(value) => {
-                                  const update = createSavingsPairUpdate(
-                                    data,
-                                    row.id,
-                                    mode === 'percent' ? 'amount' : 'percent',
-                                    value,
-                                    allocation.remainingIncome,
-                                  )
-                                  if (update) updateSavingsGoal(update.goalId, update.patch)
-                                }}
-                              />
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="allocation-amount-field">
-                            <NumericTextField
-                              key={`${row.id}-${mode}`}
-                              label={`${row.label} allocation in ${mode === 'percent' ? 'percent' : 'dollars'}`}
-                              value={editorValue.value}
-                              displayValue={
-                                mode === 'percent'
-                                  ? (row.item.effectivePercent ?? 0)
-                                  : row.item.effective
-                              }
-                              prefix={mode === 'amount' ? '$' : undefined}
-                              suffix={mode === 'percent' ? '%' : undefined}
-                              min={0}
-                              step={mode === 'percent' ? 1 : 0.01}
-                              onChange={(value) =>
-                                setAllocationRequest(
-                                  createAllocationValueUpdate(row.item!, mode, value),
-                                )
-                              }
-                            />
-                          </div>
-                        )}
+                        <div className="allocation-amount-field">
+                          <NumericTextField
+                            key={`${row.id}-${mode}`}
+                            label={`${row.label} allocation in ${mode === 'percent' ? 'percent' : 'dollars'}`}
+                            value={editorValue.value}
+                            displayValue={
+                              mode === 'percent'
+                                ? (row.item.effectivePercent ?? 0)
+                                : row.item.effective
+                            }
+                            prefix={mode === 'amount' ? '$' : undefined}
+                            suffix={mode === 'percent' ? '%' : undefined}
+                            min={0}
+                            step={mode === 'percent' ? 1 : 0.01}
+                            onChange={(value) =>
+                              setAllocationRequest(
+                                createAllocationValueUpdate(row.item!, mode, value),
+                              )
+                            }
+                          />
+                        </div>
                       </div>
                     ) : row.item ? (
                       <strong>

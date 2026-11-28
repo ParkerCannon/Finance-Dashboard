@@ -101,7 +101,6 @@ export interface CalculatorSettings {
   budgetConstraints: BudgetConstraintsSettings
   allocationOrder: string[]
   calculatorOrder: string[]
-  dashboardGoalOrder: string[]
   loan: {
     view: PayoffView
     inputs: LoanInputs

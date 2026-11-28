@@ -7,7 +7,6 @@ import {
 } from '../lib/storage'
 import { DEFAULT_CALCULATOR_ORDER } from '../lib/calculatorOrder'
 import { savingsAllocationId } from '../lib/calculations'
-import { EMERGENCY_FUND_GOAL_ID } from '../lib/dashboardOrder'
 
 describe('stored calculator settings', () => {
   it('migrates saved data without calculator settings', () => {
@@ -49,10 +48,6 @@ describe('stored calculator settings', () => {
       savingsAllocationId(goal.id),
     ])
     expect(data.calculators.calculatorOrder).toEqual(DEFAULT_CALCULATOR_ORDER)
-    expect(data.calculators.dashboardGoalOrder).toEqual([
-      savingsAllocationId(goal.id),
-      EMERGENCY_FUND_GOAL_ID,
-    ])
     expect(goal).not.toHaveProperty('allocationEditedAt')
   })
 
@@ -93,11 +88,6 @@ describe('stored calculator settings', () => {
       savingsAllocationId('goal-vacation'),
       'loan',
     ]
-    original.calculators.dashboardGoalOrder = [
-      EMERGENCY_FUND_GOAL_ID,
-      savingsAllocationId('goal-roof'),
-      savingsAllocationId('goal-vacation'),
-    ]
 
     const data = normalizeData(JSON.parse(JSON.stringify(original)))
 
@@ -117,11 +107,6 @@ describe('stored calculator settings', () => {
       'mortgage',
       savingsAllocationId('goal-vacation'),
       'loan',
-    ])
-    expect(data.calculators.dashboardGoalOrder).toEqual([
-      EMERGENCY_FUND_GOAL_ID,
-      savingsAllocationId('goal-roof'),
-      savingsAllocationId('goal-vacation'),
     ])
   })
 

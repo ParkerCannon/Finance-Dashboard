@@ -2,7 +2,6 @@ import type {
   AllocationRequestUpdate,
   BudgetAllocation,
   FinanceData,
-  SavingsGoalInputs,
   SurplusInputMode,
 } from '../types/finance'
 import {
@@ -69,67 +68,6 @@ export function getAllocationEditorValue(
     value: cleanRequestValue(
       goal.contributionMode === 'percent' ? goal.monthlyContributionPercent : item.requested,
     ),
-  }
-}
-
-export type SavingsAllocationUnit = 'amount' | 'percent'
-
-export interface SavingsAllocationPair {
-  goalId: string
-  mode: SurplusInputMode
-  amount: number
-  percent: number
-}
-
-export interface SavingsPairUpdate {
-  goalId: string
-  patch: Partial<SavingsGoalInputs>
-}
-
-export function getSavingsAllocationPair(
-  data: FinanceData,
-  allocationId: string,
-): SavingsAllocationPair | null {
-  const goalId = findSavingsGoalId(data, allocationId)
-  const goal = goalId
-    ? data.calculators.savingsGoals.find((entry) => entry.id === goalId)
-    : undefined
-  if (!goal) return null
-
-  return {
-    goalId: goal.id,
-    mode: goal.contributionMode,
-    amount: cleanRequestValue(goal.monthlyContribution),
-    percent: cleanRequestValue(goal.monthlyContributionPercent),
-  }
-}
-
-export function createSavingsPairUpdate(
-  data: FinanceData,
-  allocationId: string,
-  unit: SavingsAllocationUnit,
-  value: number,
-  remainingIncome: number,
-): SavingsPairUpdate | null {
-  const goalId = findSavingsGoalId(data, allocationId)
-  const goal = goalId
-    ? data.calculators.savingsGoals.find((entry) => entry.id === goalId)
-    : undefined
-  if (!goalId || !goal) return null
-
-  const cleanValue = cleanRequestValue(value)
-  const amount =
-    unit === 'amount' ? cleanValue : roundCurrency(Math.max(0, remainingIncome) * (cleanValue / 100))
-  const percent = unit === 'percent' ? cleanValue : cleanRequestValue(percentOfBase(cleanValue, remainingIncome))
-
-  return {
-    goalId,
-    patch: {
-      contributionMode: goal.contributionMode,
-      useRemainingIncome: goal.contributionMode === 'percent',
-      monthlyContribution: amount,
-      monthlyContributionPercent: percent,
-    },
   }
 }
 
