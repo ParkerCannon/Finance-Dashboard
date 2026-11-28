@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 import type {
+  AllocationRequestUpdate,
   BudgetConstraintsSettings,
   Category,
   CompoundInterestInputs,
@@ -38,6 +39,7 @@ export interface FinanceContextValue {
   setCompoundInterestInputs: (value: Partial<CompoundInterestInputs>) => void
   setHourlyIncomeInputs: (value: Partial<HourlyIncomeInputs>) => void
   setBudgetConstraints: (value: Partial<BudgetConstraintsSettings>) => void
+  setAllocationRequest: (update: AllocationRequestUpdate) => void
   moveAllocationPriority: (id: string, direction: -1 | 1) => void
   updateSavingsGoal: (id: string, value: Partial<SavingsGoalInputs>) => void
   addSavingsGoal: () => void

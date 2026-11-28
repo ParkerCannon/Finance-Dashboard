@@ -1580,6 +1580,76 @@ textarea {
   color: var(--muted);
 }
 
+.allocation-list li.allocation-row-editable {
+  align-items: center;
+}
+
+.allocation-row-copy {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  min-width: 0;
+}
+
+.allocation-row-label {
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+.allocation-editor {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.allocation-mode-toggle.view-toggle {
+  padding: 3px;
+  border-radius: 9px;
+}
+
+.allocation-mode-toggle button {
+  min-width: 28px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.allocation-amount-field {
+  width: 104px;
+}
+
+.allocation-amount-field .field {
+  gap: 0;
+}
+
+.allocation-amount-field .field > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.allocation-amount-field .input-affix {
+  gap: 4px;
+}
+
+.allocation-amount-field input {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: right;
+}
+
+.allocation-amount-field .affix {
+  font-size: 11px;
+}
+
 .allocation-rank {
   display: inline-flex;
   align-items: center;
@@ -1646,6 +1716,24 @@ textarea {
   display: flex;
   flex: 0 0 auto;
   gap: 6px;
+}
+
+.allocation-priority-settings {
+  margin-top: 24px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.allocation-priority-settings .section-subtitle {
+  margin-top: 18px !important;
+}
+
+.allocation-priority-settings .muted {
+  margin: 0 0 12px;
+}
+
+.allocation-priority-settings .priority-list {
+  margin-top: 0;
 }
 
 .field-warning {
@@ -1984,6 +2072,23 @@ textarea {
 
   .budget-strip {
     grid-template-columns: 1fr;
+  }
+
+  .allocation-list li.allocation-row-editable {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .allocation-editor {
+    justify-content: space-between;
+  }
+
+  .allocation-mode-toggle.view-toggle {
+    width: auto;
+  }
+
+  .allocation-amount-field {
+    width: 120px;
   }
 
   .modal-footer {

@@ -13,13 +13,8 @@ export function AllocationPrioritySettings() {
   )
 
   return (
-    <section className="panel">
-      <div className="panel-header">
-        <div>
-          <span className="eyebrow">Shared budget</span>
-          <h2>Allocation priority</h2>
-        </div>
-      </div>
+    <div className="allocation-priority-settings">
+      <h3 className="section-subtitle">Global allocation priority</h3>
       <p className="muted">
         The first claim in this list receives Remaining income before the ones below it. This
         order is global, so switching calculators never changes who gets paid first.
@@ -67,6 +62,6 @@ export function AllocationPrioritySettings() {
           )
         })}
       </ol>
-    </section>
+    </div>
   )
 }

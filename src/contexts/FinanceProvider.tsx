@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, type ReactNode } from 'react'
 import type {
+  AllocationRequestUpdate,
   BudgetConstraintsSettings,
   Category,
   CompoundInterestInputs,
@@ -12,6 +13,7 @@ import type {
   SavingsGoal,
   SavingsGoalInputs,
 } from '../types/finance'
+import { applyAllocationRequestUpdate } from '../lib/allocationSettings'
 import { savingsAllocationId } from '../lib/calculations'
 import { id } from '../lib/formatters'
 import {
@@ -50,6 +52,7 @@ type Action =
   | { type: 'set-compound-interest-inputs'; value: Partial<CompoundInterestInputs> }
   | { type: 'set-hourly-income-inputs'; value: Partial<HourlyIncomeInputs> }
   | { type: 'set-budget-constraints'; value: Partial<BudgetConstraintsSettings> }
+  | { type: 'set-allocation-request'; value: AllocationRequestUpdate }
   | { type: 'move-allocation-priority'; id: string; direction: -1 | 1 }
   | { type: 'update-savings-goal'; id: string; value: Partial<SavingsGoalInputs> }
   | { type: 'add-savings-goal'; value: SavingsGoal }
@@ -202,6 +205,8 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           },
         },
       }
+    case 'set-allocation-request':
+      return applyAllocationRequestUpdate(state, action.value)
     case 'move-allocation-priority': {
       const order = [...state.calculators.allocationOrder]
       const currentIndex = order.indexOf(action.id)
@@ -318,6 +323,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'set-compound-interest-inputs', value }),
       setHourlyIncomeInputs: (value) => dispatch({ type: 'set-hourly-income-inputs', value }),
       setBudgetConstraints: (value) => dispatch({ type: 'set-budget-constraints', value }),
+      setAllocationRequest: (update) => dispatch({ type: 'set-allocation-request', value: update }),
       moveAllocationPriority: (allocationId, direction) =>
         dispatch({ type: 'move-allocation-priority', id: allocationId, direction }),
       updateSavingsGoal: (goalId, value) =>

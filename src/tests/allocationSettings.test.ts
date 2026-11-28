@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest'
+import {
+  applyAllocationRequestUpdate,
+  createAllocationModeUpdate,
+  createAllocationValueUpdate,
+  getAllocationEditorValue,
+} from '../lib/allocationSettings'
+import {
+  buildBudgetAllocationRequests,
+  calculateMonthlyBudget,
+  resolveBudgetAllocations,
+  savingsAllocationId,
+} from '../lib/calculations'
+import { createDefaultData } from '../lib/storage'
+import type { FinanceData } from '../types/finance'
+
+function allocationData(): FinanceData {
+  const data = createDefaultData()
+  data.income.monthlyTakeHome = 1000
+  data.expenses = []
+  data.calculators.loan.view = 'budget'
+  data.calculators.mortgage.view = 'budget'
+  data.calculators.allocationOrder = [
+    savingsAllocationId(data.calculators.savingsGoals[0].id),
+    'mortgage',
+    'loan',
+  ]
+  return data
+}
+
+function allocationFor(data: FinanceData) {
+  const budget = calculateMonthlyBudget(data)
+  return resolveBudgetAllocations(
+    buildBudgetAllocationRequests(data, budget),
+    budget.remainingIncome,
+    true,
+  )
+}
+
+describe('inline allocation settings', () => {
+  it('uses the stored request when an allocation field gains focus', () => {
+    const data = allocationData()
+    data.calculators.loan.budgetExtraPrincipal = 250
+    data.calculators.mortgage.budgetExtraPrincipal = 20
+    data.calculators.mortgage.budgetExtraPrincipalMode = 'percent'
+    data.calculators.savingsGoals[0].contributionMode = 'percent'
+    data.calculators.savingsGoals[0].monthlyContributionPercent = 35
+    const allocation = allocationFor(data)
+
+    expect(getAllocationEditorValue(data, allocation.byId.loan, 1000)).toEqual({
+      mode: 'amount',
+      value: 250,
+    })
+    expect(getAllocationEditorValue(data, allocation.byId.mortgage, 1000)).toEqual({
+      mode: 'percent',
+      value: 20,
+    })
+    expect(
+      getAllocationEditorValue(
+        data,
+        allocation.byId[savingsAllocationId(data.calculators.savingsGoals[0].id)],
+        1000,
+      ),
+    ).toEqual({ mode: 'percent', value: 35 })
+  })
+
+  it('converts the current requested claim when the mode changes', () => {
+    const data = allocationData()
+    data.calculators.loan.budgetExtraPrincipal = 250
+    const allocation = allocationFor(data)
+    const loan = allocation.byId.loan
+
+    expect(createAllocationModeUpdate(data, loan, 'percent', 1000)).toEqual({
+      allocationId: 'loan',
+      mode: 'percent',
+      value: 25,
+    })
+    expect(createAllocationModeUpdate(data, loan, 'amount', 1000)).toEqual({
+      allocationId: 'loan',
+      mode: 'amount',
+      value: 250,
+    })
+  })
+
+  it('keeps a suggested residual claim unset when switching modes', () => {
+    const data = allocationData()
+    data.calculators.loan.budgetExtraPrincipalMode = 'percent'
+    const allocation = allocationFor(data)
+    const update = createAllocationModeUpdate(data, allocation.byId.loan, 'amount', 1000)
+    const next = applyAllocationRequestUpdate(data, update)
+
+    expect(update.value).toBeNull()
+    expect(next.calculators.loan.budgetExtraPrincipal).toBeNull()
+    expect(next.calculators.loan.budgetExtraPrincipalMode).toBe('amount')
+    expect(allocation.byId.loan.kind).toBe('percent')
+  })
+
+  it('writes edited values to the matching calculator fields', () => {
+    const data = allocationData()
+    const goalId = data.calculators.savingsGoals[0].id
+    const loan = applyAllocationRequestUpdate(
+      data,
+      createAllocationValueUpdate(
+        {
+          id: 'loan',
+          label: 'Loan',
+          kind: 'amount',
+          requested: 250,
+          requestedPercent: null,
+          priority: 1,
+          displayOrder: 0,
+          effective: 250,
+          effectivePercent: null,
+          clamped: false,
+        },
+        'percent',
+        40,
+      ),
+    )
+    const mortgage = applyAllocationRequestUpdate(loan, {
+      allocationId: 'mortgage',
+      mode: 'amount',
+      value: 300,
+    })
+    const savings = applyAllocationRequestUpdate(mortgage, {
+      allocationId: savingsAllocationId(goalId),
+      mode: 'percent',
+      value: 15,
+    })
+
+    expect(loan.calculators.loan.budgetExtraPrincipalMode).toBe('percent')
+    expect(loan.calculators.loan.budgetExtraPrincipal).toBe(40)
+    expect(mortgage.calculators.mortgage.budgetExtraPrincipalMode).toBe('amount')
+    expect(mortgage.calculators.mortgage.budgetExtraPrincipal).toBe(300)
+    expect(savings.calculators.savingsGoals[0].contributionMode).toBe('percent')
+    expect(savings.calculators.savingsGoals[0].monthlyContributionPercent).toBe(15)
+    expect(savings.calculators.savingsGoals[0].useRemainingIncome).toBe(true)
+  })
+
+  it('does not change global priority when allocation values or modes are edited', () => {
+    const data = allocationData()
+    const goalAllocationId = savingsAllocationId(data.calculators.savingsGoals[0].id)
+    const order = [...data.calculators.allocationOrder]
+    const before = buildBudgetAllocationRequests(data, calculateMonthlyBudget(data))
+    const afterUpdates = [
+      { allocationId: 'loan', mode: 'percent' as const, value: 25 },
+      { allocationId: 'mortgage', mode: 'amount' as const, value: 200 },
+      { allocationId: goalAllocationId, mode: 'amount' as const, value: 75 },
+    ].reduce(applyAllocationRequestUpdate, data)
+    const after = buildBudgetAllocationRequests(afterUpdates, calculateMonthlyBudget(afterUpdates))
+
+    expect(afterUpdates.calculators.allocationOrder).toEqual(order)
+    expect(after.map((item) => item.priority)).toEqual(before.map((item) => item.priority))
+  })
+})

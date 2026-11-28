@@ -91,6 +91,12 @@ export interface BudgetAllocationSummary {
   byId: Record<string, BudgetAllocation>
 }
 
+export interface AllocationRequestUpdate {
+  allocationId: string
+  mode: SurplusInputMode
+  value: number | null
+}
+
 export interface CalculatorSettings {
   budgetConstraints: BudgetConstraintsSettings
   allocationOrder: string[]

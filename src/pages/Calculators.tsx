@@ -65,10 +65,9 @@ export function Calculators() {
             </small>
           </span>
         </label>
-        <BudgetAllocationSummary allocation={allocation} />
+        <BudgetAllocationSummary allocation={allocation} editable />
+        <AllocationPrioritySettings />
       </section>
-
-      <AllocationPrioritySettings />
 
       <section className="panel">
         <div className="panel-header">
