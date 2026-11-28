@@ -11,6 +11,7 @@ const initialInputs: MortgageInputs = {
   downPayment: 70000,
   annualRate: 6.5,
   years: 30,
+  extraPrincipal: 0,
   propertyTax: 300,
   homeInsurance: 150,
   hoa: 0,
@@ -65,6 +66,13 @@ export function MortgageCalculator() {
         <h3 className="section-subtitle">Monthly additional costs</h3>
         <div className="form-grid">
           <NumberField
+            label="Extra principal / month"
+            prefix="$"
+            value={inputs.extraPrincipal}
+            onChange={(value) => set('extraPrincipal', value)}
+            hint="Applied to principal each month. Final payment is capped at the remaining balance."
+          />
+          <NumberField
             label="Property tax"
             prefix="$"
             value={inputs.propertyTax}
@@ -101,13 +109,26 @@ export function MortgageCalculator() {
         <div className="result-grid">
           <ResultTile label="Total monthly payment" value={formatCurrency(result.totalMonthlyPayment)} emphasis />
           <ResultTile label="Principal & interest" value={formatCurrency(result.principalAndInterest)} />
+          <ResultTile
+            label="P&I with extra"
+            value={formatCurrency(result.principalAndInterestWithExtra)}
+          />
           <ResultTile label="Loan amount" value={formatCurrency(result.loanAmount)} />
           <ResultTile label="Total interest" value={formatCurrency(result.totalInterest)} />
+          <ResultTile label="Interest saved" value={formatCurrency(result.interestSaved)} />
           <ResultTile label="Payoff date" value={formatDate(result.payoffDate)} />
         </div>
         <p className="muted">
           Estimates only. Lender calculations, escrow adjustments, and insurance costs may differ.
         </p>
+        {inputs.extraPrincipal > 0 ? (
+          <p className="muted">
+            Extra principal adds {formatCurrency(inputs.extraPrincipal)} per month to the loan
+            payoff and totals {formatCurrency(result.totalExtraPrincipal)} over the life of this
+            schedule. The bar in each schedule row shows how much of that month&apos;s P&amp;I
+            payment goes to principal.
+          </p>
+        ) : null}
       </section>
 
       <section className="panel">

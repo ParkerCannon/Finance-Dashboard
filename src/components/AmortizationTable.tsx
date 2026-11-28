@@ -8,6 +8,11 @@ interface AmortizationTableProps {
 
 const PAGE_SIZE = 12
 
+function principalShare(row: AmortizationRow): number {
+  if (row.payment <= 0) return 0
+  return Math.min(100, Math.max(0, (row.principal / row.payment) * 100))
+}
+
 export function AmortizationTable({ rows }: AmortizationTableProps) {
   const [page, setPage] = useState(0)
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
@@ -27,7 +32,7 @@ export function AmortizationTable({ rows }: AmortizationTableProps) {
               <th>#</th>
               <th>Payment</th>
               <th>Interest</th>
-              <th>Principal</th>
+              <th>Principal paid</th>
               <th>Balance</th>
             </tr>
           </thead>
@@ -37,7 +42,24 @@ export function AmortizationTable({ rows }: AmortizationTableProps) {
                 <td>{row.period}</td>
                 <td>{formatCurrency(row.payment)}</td>
                 <td>{formatCurrency(row.interest)}</td>
-                <td>{formatCurrency(row.principal)}</td>
+                <td>
+                  <div className="principal-cell">
+                    <strong>{formatCurrency(row.principal)}</strong>
+                    <div
+                      className="principal-track"
+                      role="img"
+                      aria-label={`${formatCurrency(row.principal)} of ${formatCurrency(row.payment)} went to principal`}
+                    >
+                      <span
+                        className="principal-fill"
+                        style={{ width: `${principalShare(row).toFixed(1)}%` }}
+                      />
+                    </div>
+                    {row.extraPrincipal > 0 ? (
+                      <small>includes {formatCurrency(row.extraPrincipal)} extra</small>
+                    ) : null}
+                  </div>
+                </td>
                 <td>{formatCurrency(row.balance)}</td>
               </tr>
             ))}

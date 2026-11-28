@@ -29,6 +29,7 @@ describe('mortgage calculator', () => {
       downPayment: 0,
       annualRate: 6,
       years: 30,
+      extraPrincipal: 0,
       propertyTax: 0,
       homeInsurance: 0,
       hoa: 0,
@@ -46,6 +47,7 @@ describe('mortgage calculator', () => {
       downPayment: 0,
       annualRate: 6,
       years: 30,
+      extraPrincipal: 0,
       propertyTax: 300,
       homeInsurance: 150,
       hoa: 75,
@@ -53,6 +55,39 @@ describe('mortgage calculator', () => {
     })
 
     expect(result.totalMonthlyPayment).toBeCloseTo(1824.10, 2)
+  })
+
+  it('applies monthly extra principal and shortens the payoff schedule', () => {
+    const base = calculateMortgage({
+      homePrice: 200000,
+      downPayment: 0,
+      annualRate: 6,
+      years: 30,
+      extraPrincipal: 0,
+      propertyTax: 300,
+      homeInsurance: 150,
+      hoa: 75,
+      pmi: 100,
+    })
+    const result = calculateMortgage({
+      homePrice: 200000,
+      downPayment: 0,
+      annualRate: 6,
+      years: 30,
+      extraPrincipal: 500,
+      propertyTax: 300,
+      homeInsurance: 150,
+      hoa: 75,
+      pmi: 100,
+    })
+
+    expect(result.principalAndInterestWithExtra).toBeCloseTo(result.principalAndInterest + 500, 6)
+    expect(result.totalMonthlyPayment).toBeCloseTo(result.principalAndInterest + 1125, 6)
+    expect(result.schedule[0].extraPrincipal).toBeCloseTo(500, 2)
+    expect(result.schedule.length).toBeLessThan(base.schedule.length)
+    expect(result.schedule[result.schedule.length - 1].balance).toBe(0)
+    expect(result.totalInterest).toBeLessThan(base.totalInterest)
+    expect(result.interestSaved).toBeCloseTo(base.totalInterest - result.totalInterest, 6)
   })
 })
 
@@ -62,6 +97,7 @@ describe('loan calculator', () => {
       principal: 10000,
       annualRate: 12,
       years: 2,
+      extraPrincipal: 0,
       startDate: '2026-01-01',
     })
 
@@ -75,11 +111,56 @@ describe('loan calculator', () => {
       principal: 12000,
       annualRate: 0,
       years: 1,
+      extraPrincipal: 0,
       startDate: '2026-01-01',
     })
 
     expect(result.monthlyPayment).toBeCloseTo(1000, 6)
     expect(result.totalInterest).toBe(0)
+  })
+
+  it('applies monthly extra principal and shortens the payoff schedule', () => {
+    const base = calculateLoan({
+      principal: 10000,
+      annualRate: 12,
+      years: 2,
+      extraPrincipal: 0,
+      startDate: '2026-01-01',
+    })
+    const result = calculateLoan({
+      principal: 10000,
+      annualRate: 12,
+      years: 2,
+      extraPrincipal: 100,
+      startDate: '2026-01-01',
+    })
+
+    expect(result.monthlyPayment).toBeCloseTo(470.73, 2)
+    expect(result.monthlyPaymentWithExtra).toBeCloseTo(570.73, 2)
+    expect(result.schedule[0].interest).toBeCloseTo(100, 2)
+    expect(result.schedule[0].principal).toBeCloseTo(470.73, 2)
+    expect(result.schedule[0].extraPrincipal).toBeCloseTo(100, 2)
+    expect(result.schedule[0].payment).toBeCloseTo(570.73, 2)
+    expect(result.schedule.length).toBeLessThan(base.schedule.length)
+    expect(result.schedule[result.schedule.length - 1].balance).toBe(0)
+    expect(result.totalInterest).toBeLessThan(base.totalInterest)
+    expect(result.interestSaved).toBeCloseTo(base.totalInterest - result.totalInterest, 6)
+  })
+
+  it('caps extra principal at the remaining balance', () => {
+    const result = calculateLoan({
+      principal: 100,
+      annualRate: 0,
+      years: 1,
+      extraPrincipal: 1000,
+      startDate: '2026-01-01',
+    })
+
+    expect(result.schedule).toHaveLength(1)
+    expect(result.schedule[0].principal).toBeCloseTo(100, 6)
+    expect(result.schedule[0].extraPrincipal).toBeCloseTo(100 - 100 / 12, 2)
+    expect(result.schedule[0].payment).toBeCloseTo(100, 6)
+    expect(result.totalRepayment).toBeCloseTo(100, 6)
   })
 })
 

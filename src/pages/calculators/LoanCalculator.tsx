@@ -18,6 +18,7 @@ const initialInputs: LoanInputs = {
   principal: 10000,
   annualRate: 12,
   years: 2,
+  extraPrincipal: 0,
   startDate: todayInputValue(),
 }
 
@@ -59,6 +60,13 @@ export function LoanCalculator() {
             value={inputs.years}
             onChange={(value) => set('years', value)}
           />
+          <NumberField
+            label="Extra principal / month"
+            prefix="$"
+            value={inputs.extraPrincipal}
+            onChange={(value) => set('extraPrincipal', value)}
+            hint="Applied to principal each month. Final payment is capped at the remaining balance."
+          />
           <DateTextField
             label="Start date"
             value={inputs.startDate}
@@ -77,13 +85,25 @@ export function LoanCalculator() {
         </div>
         <div className="result-grid">
           <ResultTile label="Monthly payment" value={formatCurrency(result.monthlyPayment)} emphasis />
+          <ResultTile
+            label="Payment with extra"
+            value={formatCurrency(result.monthlyPaymentWithExtra)}
+          />
           <ResultTile label="Total interest" value={formatCurrency(result.totalInterest)} />
+          <ResultTile label="Interest saved" value={formatCurrency(result.interestSaved)} />
           <ResultTile label="Total repayment" value={formatCurrency(result.totalRepayment)} />
           <ResultTile label="Payoff date" value={formatDate(result.payoffDate)} />
         </div>
         <p className="muted">
           Uses a standard amortizing loan formula with monthly compounding of the stated APR.
         </p>
+        {inputs.extraPrincipal > 0 ? (
+          <p className="muted">
+            Extra principal adds {formatCurrency(inputs.extraPrincipal)} per month and totals{' '}
+            {formatCurrency(result.totalExtraPrincipal)} over the life of this schedule. The bar in
+            each schedule row shows how much of that month&apos;s payment goes to principal.
+          </p>
+        ) : null}
       </section>
 
       <section className="panel">

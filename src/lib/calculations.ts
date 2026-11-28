@@ -98,32 +98,44 @@ function buildAmortizationSchedule(
   principal: number,
   annualRate: number,
   years: number,
-): { payment: number; schedule: AmortizationRow[]; totalInterest: number } {
+  extraPrincipal = 0,
+): {
+  payment: number
+  schedule: AmortizationRow[]
+  totalInterest: number
+  totalExtraPrincipal: number
+} {
   const periods = Math.max(0, Math.round(years * 12))
   const monthlyRate = annualRate / 100 / 12
   const payment = standardPayment(principal, monthlyRate, periods)
+  const extraPayment = clampNonNegative(extraPrincipal)
   const schedule: AmortizationRow[] = []
   let balance = principal
   let totalInterest = 0
+  let totalExtraPrincipal = 0
 
   for (let period = 1; period <= periods && balance > 0.000001; period += 1) {
     const interest = balance * monthlyRate
     const requestedPrincipal = payment - interest
-    const principalPaid = Math.min(Math.max(requestedPrincipal, 0), balance)
+    const scheduledPrincipalPaid = Math.min(Math.max(requestedPrincipal, 0), balance)
+    const extraPaid = Math.min(extraPayment, Math.max(0, balance - scheduledPrincipalPaid))
+    const principalPaid = scheduledPrincipalPaid + extraPaid
     const actualPayment = principalPaid + interest
     balance = Math.max(0, balance - principalPaid)
     totalInterest += interest
+    totalExtraPrincipal += extraPaid
 
     schedule.push({
       period,
       payment: roundCurrency(actualPayment),
       interest: roundCurrency(interest),
       principal: roundCurrency(principalPaid),
+      extraPrincipal: roundCurrency(extraPaid),
       balance: roundCurrency(balance),
     })
   }
 
-  return { payment, schedule, totalInterest }
+  return { payment, schedule, totalInterest, totalExtraPrincipal }
 }
 
 export function calculateEmergencyFund(data: FinanceData): EmergencyFundSummary {
@@ -198,12 +210,18 @@ export function calculateEmergencyFund(data: FinanceData): EmergencyFundSummary 
 
 export function calculateMortgage(inputs: MortgageInputs): MortgageResult {
   const loanAmount = clampNonNegative(inputs.homePrice - inputs.downPayment)
+  const annualRate = asNumber(inputs.annualRate)
   const years = clampNonNegative(inputs.years)
-  const { payment, schedule, totalInterest } = buildAmortizationSchedule(
+  const extraPrincipal = clampNonNegative(inputs.extraPrincipal)
+  const { payment, schedule, totalInterest, totalExtraPrincipal } = buildAmortizationSchedule(
     loanAmount,
-    asNumber(inputs.annualRate),
+    annualRate,
     years,
+    extraPrincipal,
   )
+  const baselineInterest = extraPrincipal
+    ? buildAmortizationSchedule(loanAmount, annualRate, years).totalInterest
+    : totalInterest
   const extras =
     clampNonNegative(inputs.propertyTax) +
     clampNonNegative(inputs.homeInsurance) +
@@ -213,28 +231,40 @@ export function calculateMortgage(inputs: MortgageInputs): MortgageResult {
   return {
     loanAmount,
     principalAndInterest: payment,
-    totalMonthlyPayment: payment + extras,
+    principalAndInterestWithExtra: payment + extraPrincipal,
+    totalMonthlyPayment: payment + extraPrincipal + extras,
     totalInterest,
-    payoffDate: addMonths(new Date(), Math.round(years * 12)),
+    totalExtraPrincipal,
+    interestSaved: Math.max(0, baselineInterest - totalInterest),
+    payoffDate: addMonths(new Date(), schedule.length),
     schedule,
   }
 }
 
 export function calculateLoan(inputs: LoanInputs): LoanResult {
   const principal = clampNonNegative(inputs.principal)
+  const annualRate = asNumber(inputs.annualRate)
   const years = clampNonNegative(inputs.years)
+  const extraPrincipal = clampNonNegative(inputs.extraPrincipal)
   const startDate = parseStartDate(inputs.startDate)
-  const { payment, schedule, totalInterest } = buildAmortizationSchedule(
+  const { payment, schedule, totalInterest, totalExtraPrincipal } = buildAmortizationSchedule(
     principal,
-    asNumber(inputs.annualRate),
+    annualRate,
     years,
+    extraPrincipal,
   )
+  const baselineInterest = extraPrincipal
+    ? buildAmortizationSchedule(principal, annualRate, years).totalInterest
+    : totalInterest
 
   return {
     monthlyPayment: payment,
+    monthlyPaymentWithExtra: payment + extraPrincipal,
     totalInterest,
     totalRepayment: principal + totalInterest,
-    payoffDate: addMonths(startDate, Math.round(years * 12)),
+    totalExtraPrincipal,
+    interestSaved: Math.max(0, baselineInterest - totalInterest),
+    payoffDate: addMonths(startDate, schedule.length),
     schedule,
   }
 }

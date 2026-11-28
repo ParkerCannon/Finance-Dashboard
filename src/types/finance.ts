@@ -85,6 +85,7 @@ export interface AmortizationRow {
   payment: number
   interest: number
   principal: number
+  extraPrincipal: number
   balance: number
 }
 
@@ -93,6 +94,7 @@ export interface MortgageInputs {
   downPayment: number
   annualRate: number
   years: number
+  extraPrincipal: number
   propertyTax: number
   homeInsurance: number
   hoa: number
@@ -102,8 +104,11 @@ export interface MortgageInputs {
 export interface MortgageResult {
   loanAmount: number
   principalAndInterest: number
+  principalAndInterestWithExtra: number
   totalMonthlyPayment: number
   totalInterest: number
+  totalExtraPrincipal: number
+  interestSaved: number
   payoffDate: string
   schedule: AmortizationRow[]
 }
@@ -112,13 +117,17 @@ export interface LoanInputs {
   principal: number
   annualRate: number
   years: number
+  extraPrincipal: number
   startDate: string
 }
 
 export interface LoanResult {
   monthlyPayment: number
+  monthlyPaymentWithExtra: number
   totalInterest: number
   totalRepayment: number
+  totalExtraPrincipal: number
+  interestSaved: number
   payoffDate: string
   schedule: AmortizationRow[]
 }
