@@ -9,6 +9,7 @@ import {
   calculateSavingsGoal,
   normalizeToMonthly,
   resolveBudgetExtraPrincipal,
+  resolveMonthlyContribution,
   surplusPercentFromAmount,
 } from '../lib/calculations'
 import { createDefaultData } from '../lib/storage'
@@ -56,6 +57,8 @@ function savingsInputs(overrides: Partial<SavingsGoalInputs> = {}): SavingsGoalI
     targetAmount: 1200,
     currentSavings: 200,
     monthlyContribution: 100,
+    monthlyContributionPercent: 100,
+    contributionMode: 'amount',
     useRemainingIncome: false,
     annualReturn: 0,
     targetDate: '',
@@ -598,5 +601,47 @@ describe('discretionary savings calculator', () => {
     )
 
     expect(result.requiredMonthlyContribution).toBeCloseTo(225, 2)
+  })
+
+  it('derives the contribution from remaining income in amount and percent modes', () => {
+    expect(resolveMonthlyContribution(savingsInputs(), 1500)).toBe(100)
+    expect(resolveMonthlyContribution(savingsInputs({ useRemainingIncome: true }), 1500)).toBe(1500)
+    expect(
+      resolveMonthlyContribution(
+        savingsInputs({ contributionMode: 'percent', monthlyContributionPercent: 25 }),
+        1500,
+      ),
+    ).toBe(375)
+    expect(
+      resolveMonthlyContribution(
+        savingsInputs({ contributionMode: 'percent', monthlyContributionPercent: 150 }),
+        1500,
+      ),
+    ).toBe(2250)
+  })
+
+  it('updates the savings timeline when a percentage contribution changes', () => {
+    const quarterInputs = savingsInputs({
+      targetAmount: 5000,
+      contributionMode: 'percent',
+      monthlyContributionPercent: 25,
+    })
+    const halfInputs = savingsInputs({
+      targetAmount: 5000,
+      contributionMode: 'percent',
+      monthlyContributionPercent: 50,
+    })
+    const quarter = calculateSavingsGoal({
+      ...quarterInputs,
+      monthlyContribution: resolveMonthlyContribution(quarterInputs, 1000),
+    })
+    const half = calculateSavingsGoal({
+      ...halfInputs,
+      monthlyContribution: resolveMonthlyContribution(halfInputs, 1000),
+    })
+
+    expect(quarter.monthsToGoal).toBe(20)
+    expect(half.monthsToGoal).toBe(10)
+    expect(half.yearly[half.yearly.length - 1].year).toBeCloseTo(10 / 12, 6)
   })
 })

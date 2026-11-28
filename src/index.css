@@ -1352,6 +1352,12 @@ textarea {
   font-size: 12px;
 }
 
+.chart-value-label {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .segmented-control {
   display: inline-flex;
   padding: 4px;

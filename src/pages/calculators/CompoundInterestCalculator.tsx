@@ -99,7 +99,7 @@ export function CompoundInterestCalculator() {
           <ResultTile label="Interest earned" value={formatCurrency(result.totalInterest)} />
           <ResultTile label="Initial deposit" value={formatCurrency(inputs.initialDeposit)} />
         </div>
-        <GrowthChart rows={result.yearly} />
+        <GrowthChart rows={result.yearly} initialBalance={inputs.initialDeposit} />
       </section>
 
       <section className="panel">

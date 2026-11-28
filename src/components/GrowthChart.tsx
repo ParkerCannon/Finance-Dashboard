@@ -4,21 +4,37 @@ import { formatCurrency } from '../lib/formatters'
 interface GrowthChartProps {
   rows: CompoundYearRow[]
   label?: string
+  initialBalance?: number
 }
 
-export function GrowthChart({ rows, label = 'Compound interest growth chart' }: GrowthChartProps) {
+function formatYear(year: number): string {
+  return Number.isInteger(year) ? String(year) : year.toFixed(2)
+}
+
+export function GrowthChart({
+  rows,
+  label = 'Compound interest growth chart',
+  initialBalance,
+}: GrowthChartProps) {
   if (rows.length === 0) {
     return <p className="empty-state">Enter a positive time horizon to see the growth chart.</p>
   }
 
-  const maxBalance = Math.max(...rows.map((row) => row.balance), 1)
-  const points = rows.map((row, index) => {
-    const x = rows.length === 1 ? 40 : 40 + (index / (rows.length - 1)) * 720
+  const startBalance = Math.max(0, initialBalance ?? rows[0].balance)
+  const chartRows: CompoundYearRow[] = [
+    { year: 0, balance: startBalance, contributions: 0, interest: 0 },
+    ...rows.filter((row) => row.year > 0),
+  ]
+  const lastRow = chartRows[chartRows.length - 1]
+  const maxBalance = Math.max(...chartRows.map((row) => row.balance), 1)
+  const points = chartRows.map((row, index) => {
+    const x = chartRows.length === 1 ? 40 : 40 + (index / (chartRows.length - 1)) * 720
     const y = 220 - (row.balance / maxBalance) * 180
     return { x, y, row }
   })
   const polyline = points.map((point) => `${point.x},${point.y}`).join(' ')
   const area = `40,220 ${polyline} ${points[points.length - 1].x},220`
+  const lastPoint = points[points.length - 1]
 
   return (
     <div className="chart-svg-wrap">
@@ -34,10 +50,17 @@ export function GrowthChart({ rows, label = 'Compound interest growth chart' }: 
           Year 0
         </text>
         <text x="760" y="238" textAnchor="end" className="axis-label">
-          Year {rows[rows.length - 1].year}
+          Year {formatYear(lastRow.year)}
         </text>
         <text x="45" y="35" className="axis-label">
           {formatCurrency(maxBalance)}
+        </text>
+        <text
+          x={Math.min(lastPoint.x + 8, 752)}
+          y={Math.max(lastPoint.y - 8, 28)}
+          className="chart-value-label"
+        >
+          {formatCurrency(lastRow.balance)}
         </text>
       </svg>
     </div>

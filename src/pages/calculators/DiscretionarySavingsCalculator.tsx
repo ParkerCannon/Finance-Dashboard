@@ -5,11 +5,22 @@ import { MathTextInput } from '../../components/MathTextInput'
 import { NumberField } from '../../components/NumberField'
 import { ResultTile } from '../../components/ResultTile'
 import { SavingsTimeline } from '../../components/SavingsTimeline'
+import { SurplusMeter } from '../../components/SurplusMeter'
+import { ViewToggle } from '../../components/ViewToggle'
 import { useFinance } from '../../hooks/useFinance'
 import { useMonthlyBudget } from '../../hooks/useMonthlyBudget'
-import { calculateSavingsGoal } from '../../lib/calculations'
+import {
+  calculateSavingsGoal,
+  resolveMonthlyContribution,
+  roundCurrency,
+} from '../../lib/calculations'
 import { formatCurrency, formatDate } from '../../lib/formatters'
-import type { SavingsGoalInputs } from '../../types/finance'
+import type { SavingsGoalInputs, SurplusInputMode } from '../../types/finance'
+
+const contributionModeOptions: Array<{ value: SurplusInputMode; label: string }> = [
+  { value: 'amount', label: '$ Amount' },
+  { value: 'percent', label: '% Percent' },
+]
 
 function formatDuration(months: number | null): string {
   if (months === null) return 'Not reached'
@@ -25,9 +36,7 @@ export function DiscretionarySavingsCalculator() {
   const { data, setSavingsGoalInputs } = useFinance()
   const budget = useMonthlyBudget()
   const inputs = data.calculators.savingsGoal
-  const monthlyContribution = inputs.useRemainingIncome
-    ? budget.remainingIncome
-    : inputs.monthlyContribution
+  const monthlyContribution = resolveMonthlyContribution(inputs, budget.remainingIncome)
   const result = useMemo(
     () => calculateSavingsGoal({ ...inputs, monthlyContribution }),
     [inputs, monthlyContribution],
@@ -35,6 +44,40 @@ export function DiscretionarySavingsCalculator() {
 
   const setInput = <K extends keyof SavingsGoalInputs,>(key: K, value: SavingsGoalInputs[K]) =>
     setSavingsGoalInputs({ [key]: value } as Partial<SavingsGoalInputs>)
+
+  const setContributionMode = (nextMode: SurplusInputMode) => {
+    if (nextMode === 'percent') {
+      setSavingsGoalInputs({
+        contributionMode: 'percent',
+        useRemainingIncome: true,
+        monthlyContributionPercent:
+          budget.remainingIncome > 0
+            ? Math.max(
+                0,
+                roundCurrency((monthlyContribution / budget.remainingIncome) * 100),
+              )
+            : 100,
+      })
+      return
+    }
+
+    setSavingsGoalInputs({
+      contributionMode: 'amount',
+      useRemainingIncome: false,
+      monthlyContribution: roundCurrency(monthlyContribution),
+    })
+  }
+
+  const contributionFieldValue =
+    inputs.contributionMode === 'percent'
+      ? inputs.monthlyContributionPercent
+      : monthlyContribution
+  const contributionHint =
+    inputs.contributionMode === 'percent'
+      ? `${formatCurrency(monthlyContribution)} from ${formatCurrency(budget.remainingIncome)} remaining income.`
+      : inputs.useRemainingIncome
+        ? `Using remaining income from the spending pie chart: ${formatCurrency(budget.remainingIncome)}.`
+        : 'Enter a custom monthly amount.'
 
   return (
     <div className="page-stack">
@@ -67,16 +110,28 @@ export function DiscretionarySavingsCalculator() {
             value={inputs.currentSavings}
             onChange={(value) => setInput('currentSavings', value)}
           />
+          <div className="field surplus-mode-field">
+            <span>Contribution input</span>
+            <ViewToggle
+              label="Contribution input mode"
+              value={inputs.contributionMode}
+              options={contributionModeOptions}
+              onChange={setContributionMode}
+            />
+          </div>
           <NumberField
             label="Monthly contribution"
-            prefix="$"
-            value={monthlyContribution}
-            onChange={(value) => setSavingsGoalInputs({ useRemainingIncome: false, monthlyContribution: value })}
-            hint={
-              inputs.useRemainingIncome
-                ? `Using remaining income from the spending pie chart: ${formatCurrency(budget.remainingIncome)}.`
-                : 'Enter a custom monthly amount.'
+            prefix={inputs.contributionMode === 'amount' ? '$' : undefined}
+            suffix={inputs.contributionMode === 'percent' ? '%' : undefined}
+            min={inputs.contributionMode === 'percent' ? 0 : undefined}
+            step={inputs.contributionMode === 'percent' ? 1 : 0.01}
+            value={contributionFieldValue}
+            onChange={(value) =>
+              inputs.contributionMode === 'percent'
+                ? setInput('monthlyContributionPercent', value)
+                : setSavingsGoalInputs({ useRemainingIncome: false, monthlyContribution: value })
             }
+            hint={contributionHint}
           />
           <NumberField
             label="Annual return"
@@ -94,8 +149,20 @@ export function DiscretionarySavingsCalculator() {
           <label className="checkbox-field full-width">
             <input
               type="checkbox"
-              checked={inputs.useRemainingIncome}
-              onChange={(event) => setInput('useRemainingIncome', event.target.checked)}
+              checked={inputs.useRemainingIncome || inputs.contributionMode === 'percent'}
+              onChange={(event) =>
+                event.target.checked
+                  ? setSavingsGoalInputs({
+                      useRemainingIncome: true,
+                      contributionMode: 'amount',
+                      monthlyContributionPercent: 100,
+                    })
+                  : setSavingsGoalInputs({
+                      useRemainingIncome: false,
+                      contributionMode: 'amount',
+                      monthlyContribution: roundCurrency(monthlyContribution),
+                    })
+              }
             />
             <span>
               Use remaining income as the monthly contribution
@@ -128,6 +195,7 @@ export function DiscretionarySavingsCalculator() {
           <div>
             <span>Goal contribution</span>
             <strong>{formatCurrency(monthlyContribution)}</strong>
+            <SurplusMeter applied={monthlyContribution} base={budget.remainingIncome} />
           </div>
         </div>
         <div className="result-grid">
@@ -159,7 +227,11 @@ export function DiscretionarySavingsCalculator() {
           </div>
         </div>
         <SavingsTimeline milestones={result.milestones} />
-        <GrowthChart rows={result.yearly} label="Savings goal growth chart" />
+        <GrowthChart
+          rows={result.yearly}
+          initialBalance={inputs.currentSavings}
+          label="Savings goal growth chart"
+        />
       </section>
 
       <section className="panel">

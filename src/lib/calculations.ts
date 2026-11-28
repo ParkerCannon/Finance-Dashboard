@@ -73,6 +73,18 @@ export function roundCurrency(value: number): number {
   return Math.round((asNumber(value) + Number.EPSILON) * 100) / 100
 }
 
+export function resolveMonthlyContribution(
+  inputs: SavingsGoalInputs,
+  remainingIncome: number,
+): number {
+  if (inputs.contributionMode === 'percent') {
+    return clampNonNegative(remainingIncome) * (clampNonNegative(inputs.monthlyContributionPercent) / 100)
+  }
+  return inputs.useRemainingIncome
+    ? clampNonNegative(remainingIncome)
+    : clampNonNegative(inputs.monthlyContribution)
+}
+
 export function surplusPercentFromAmount(suggested: number, amount: number): number {
   const base = clampNonNegative(suggested)
   if (base === 0) return 100

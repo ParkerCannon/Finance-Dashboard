@@ -168,6 +168,8 @@ export interface SavingsGoalInputs {
   targetAmount: number
   currentSavings: number
   monthlyContribution: number
+  monthlyContributionPercent: number
+  contributionMode: SurplusInputMode
   useRemainingIncome: boolean
   annualReturn: number
   targetDate: string

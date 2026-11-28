@@ -122,6 +122,8 @@ export function createDefaultData(): FinanceData {
         targetAmount: 5000,
         currentSavings: 0,
         monthlyContribution: 0,
+        monthlyContributionPercent: 100,
+        contributionMode: 'amount',
         useRemainingIncome: true,
         annualReturn: 0,
         targetDate: '',
@@ -232,6 +234,11 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
       targetAmount: numberOrDefault(savings?.targetAmount, defaults.savingsGoal.targetAmount),
       currentSavings: numberOrZero(savings?.currentSavings),
       monthlyContribution: numberOrZero(savings?.monthlyContribution),
+      monthlyContributionPercent: numberOrDefault(
+        savings?.monthlyContributionPercent,
+        defaults.savingsGoal.monthlyContributionPercent,
+      ),
+      contributionMode: surplusInputModeOr(savings?.contributionMode),
       useRemainingIncome:
         savings?.useRemainingIncome === undefined
           ? defaults.savingsGoal.useRemainingIncome

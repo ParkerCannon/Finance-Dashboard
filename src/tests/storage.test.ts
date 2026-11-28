@@ -28,6 +28,8 @@ describe('stored calculator settings', () => {
     expect(data.calculators.mortgage.budgetExtraPrincipalMode).toBe('amount')
     expect(data.calculators.savingsGoal.useRemainingIncome).toBe(true)
     expect(data.calculators.savingsGoal.monthlyContribution).toBe(0)
+    expect(data.calculators.savingsGoal.monthlyContributionPercent).toBe(100)
+    expect(data.calculators.savingsGoal.contributionMode).toBe('amount')
   })
 
   it('preserves calculator inputs and view selections across normalization', () => {
@@ -43,6 +45,8 @@ describe('stored calculator settings', () => {
       targetAmount: 8000,
       currentSavings: 1500,
       monthlyContribution: 250,
+      monthlyContributionPercent: 35,
+      contributionMode: 'percent',
       useRemainingIncome: false,
       annualReturn: 4,
       targetDate: '2027-12-01',
