@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 const navigation = [
   { to: '/', label: 'Dashboard', icon: '◧', end: true },
@@ -10,6 +10,18 @@ const navigation = [
 ]
 
 export function Layout() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const isDashboard = location.pathname === '/'
+
+  const handleBack = () => {
+    if (location.key === 'default') {
+      navigate('/')
+      return
+    }
+    navigate(-1)
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -46,13 +58,27 @@ export function Layout() {
 
       <main className="main-content">
         <header className="topbar">
-          <div>
-            <span className="eyebrow">Personal finance workspace</span>
-            <h1>Plan with clarity.</h1>
+          <div className="topbar-heading">
+            {isDashboard ? null : (
+              <button
+                className="back-button"
+                type="button"
+                onClick={handleBack}
+                aria-label="Go back"
+              >
+                ← Back
+              </button>
+            )}
+            <div>
+              <span className="eyebrow">Personal finance workspace</span>
+              <h1>Plan with clarity.</h1>
+            </div>
           </div>
           <span className="local-badge">No bank connections</span>
         </header>
-        <Outlet />
+        <div className="page-transition" key={location.pathname}>
+          <Outlet />
+        </div>
       </main>
     </div>
   )

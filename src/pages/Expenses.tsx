@@ -4,6 +4,7 @@ import { Modal } from '../components/Modal'
 import { useFinance } from '../hooks/useFinance'
 import { FREQUENCY_LABELS, normalizeToMonthly } from '../lib/calculations'
 import { formatCurrency } from '../lib/formatters'
+import { normalizeNumericInput } from '../lib/inputParsing'
 import type { Category, Expense, ExpenseFrequency } from '../types/finance'
 
 const CATEGORY_COLORS = [
@@ -29,7 +30,7 @@ interface CategoryFormState {
 
 interface ExpenseFormState {
   name: string
-  amount: number
+  amount: string
   frequency: ExpenseFrequency
   categoryId: string
   essentialMode: EssentialMode
@@ -118,7 +119,7 @@ export function Expenses() {
     setEditingExpenseId(expense?.id ?? null)
     setExpenseForm({
       name: expense?.name ?? '',
-      amount: expense?.amount ?? 0,
+      amount: String(expense?.amount ?? ''),
       frequency: expense?.frequency ?? 'monthly',
       categoryId: expense?.categoryId ?? sortedCategories[0]?.id ?? '',
       essentialMode: essentialModeFor(expense),
@@ -137,7 +138,7 @@ export function Expenses() {
 
     const payload = {
       name: expenseForm.name.trim(),
-      amount: expenseForm.amount,
+      amount: normalizeNumericInput(expenseForm.amount, { min: 0 }),
       frequency: expenseForm.frequency,
       categoryId: expenseForm.categoryId,
       isEssentialOverride,
@@ -428,14 +429,16 @@ export function Expenses() {
             <label className="field">
               <span>Amount</span>
               <input
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0.00"
                 value={expenseForm.amount}
                 onChange={(event) =>
-                  setExpenseForm({ ...expenseForm, amount: Number(event.target.value) })
+                  setExpenseForm({ ...expenseForm, amount: event.target.value })
                 }
               />
+              <small>Leave blank to save as 0. Decimals are supported.</small>
             </label>
 
             <label className="field">

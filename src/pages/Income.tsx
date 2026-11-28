@@ -1,3 +1,4 @@
+import { NumericTextField } from '../components/NumericTextField'
 import { useFinance } from '../hooks/useFinance'
 import { calculateEmergencyFund } from '../lib/calculations'
 import { formatCurrency } from '../lib/formatters'
@@ -17,41 +18,31 @@ export function Income() {
         </div>
 
         <div className="form-grid">
-          <label className="field">
-            <span>Monthly take-home pay</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={data.income.monthlyTakeHome}
-              onChange={(event) => setIncome({ monthlyTakeHome: Number(event.target.value) })}
-            />
-            <small>Used for monthly cash flow and net income.</small>
-          </label>
+          <NumericTextField
+            label="Monthly take-home pay"
+            prefix="$"
+            value={data.income.monthlyTakeHome}
+            onChange={(value) => setIncome({ monthlyTakeHome: value })}
+            hint="Used for monthly cash flow and net income."
+          />
 
-          <label className="field">
-            <span>Other monthly income</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={data.income.otherMonthlyIncome}
-              onChange={(event) => setIncome({ otherMonthlyIncome: Number(event.target.value) })}
-            />
-            <small>Side income, support, or recurring extras.</small>
-          </label>
+          <NumericTextField
+            label="Other monthly income"
+            prefix="$"
+            value={data.income.otherMonthlyIncome}
+            onChange={(value) => setIncome({ otherMonthlyIncome: value })}
+            hint="Side income, support, or recurring extras."
+          />
 
-          <label className="field full-width">
-            <span>Annual income</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
+          <div className="full-width">
+            <NumericTextField
+              label="Annual income"
+              prefix="$"
               value={data.income.annualIncome}
-              onChange={(event) => setIncome({ annualIncome: Number(event.target.value) })}
+              onChange={(value) => setIncome({ annualIncome: value })}
+              hint="Used for the income-based emergency fund target."
             />
-            <small>Used for the income-based emergency fund target.</small>
-          </label>
+          </div>
         </div>
       </section>
 

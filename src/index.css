@@ -195,6 +195,31 @@ a {
   letter-spacing: -0.03em;
 }
 
+.topbar-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.back-button {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.08);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.back-button:hover {
+  border-color: var(--primary);
+  background: rgba(124, 140, 248, 0.12);
+  color: var(--text);
+}
+
 .eyebrow {
   display: block;
   color: var(--primary);
@@ -219,6 +244,22 @@ a {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.page-transition {
+  animation: page-enter 220ms ease-out both;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .panel {
@@ -466,6 +507,10 @@ a {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.45;
+}
+
+.error-text {
+  color: var(--negative);
 }
 
 input[type="number"],
@@ -1130,5 +1175,25 @@ textarea {
 
   .modal-footer {
     flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-transition {
+    animation: none;
+  }
+
+  .back-button,
+  .button,
+  .icon-button,
+  .calculator-card,
+  .nav-link {
+    transition: none;
+  }
+
+  .button:hover:not(:disabled),
+  .icon-button:hover:not(:disabled),
+  .calculator-card:hover {
+    transform: none;
   }
 }

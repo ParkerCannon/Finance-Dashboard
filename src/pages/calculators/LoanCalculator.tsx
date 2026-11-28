@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AmortizationTable } from '../../components/AmortizationTable'
+import { DateTextField } from '../../components/DateTextField'
 import { NumberField } from '../../components/NumberField'
 import { ResultTile } from '../../components/ResultTile'
 import { calculateLoan } from '../../lib/calculations'
@@ -58,14 +59,12 @@ export function LoanCalculator() {
             value={inputs.years}
             onChange={(value) => set('years', value)}
           />
-          <label className="field">
-            <span>Start date</span>
-            <input
-              type="date"
-              value={inputs.startDate}
-              onChange={(event) => set('startDate', event.target.value)}
-            />
-          </label>
+          <DateTextField
+            label="Start date"
+            value={inputs.startDate}
+            onChange={(value) => set('startDate', value)}
+            hint="Type YYYY-MM-DD or M/D/YYYY."
+          />
         </div>
       </section>
 

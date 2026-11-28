@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { NumericTextField } from '../components/NumericTextField'
 import { ProgressBar } from '../components/ProgressBar'
 import { useFinance } from '../hooks/useFinance'
 import { calculateEmergencyFund } from '../lib/calculations'
@@ -22,48 +23,37 @@ export function EmergencyFund() {
           </div>
         </div>
         <div className="form-grid">
-          <label className="field">
-            <span>Current emergency savings</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={settings.currentSavings}
-              onChange={(event) => setEmergencyFund({ currentSavings: Number(event.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Target months of essential expenses</span>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={settings.targetMonths}
-              onChange={(event) => setEmergencyFund({ targetMonths: Number(event.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Income-based low %</span>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="1"
-              value={settings.incomeLowPercent}
-              onChange={(event) => setEmergencyFund({ incomeLowPercent: Number(event.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Income-based high %</span>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="1"
-              value={settings.incomeHighPercent}
-              onChange={(event) => setEmergencyFund({ incomeHighPercent: Number(event.target.value) })}
-            />
-          </label>
+          <NumericTextField
+            label="Current emergency savings"
+            prefix="$"
+            value={settings.currentSavings}
+            onChange={(value) => setEmergencyFund({ currentSavings: value })}
+          />
+          <NumericTextField
+            label="Target months of essential expenses"
+            suffix="months"
+            step={1}
+            value={settings.targetMonths}
+            onChange={(value) => setEmergencyFund({ targetMonths: value })}
+          />
+          <NumericTextField
+            label="Income-based low %"
+            suffix="%"
+            step={1}
+            min={0}
+            max={100}
+            value={settings.incomeLowPercent}
+            onChange={(value) => setEmergencyFund({ incomeLowPercent: value })}
+          />
+          <NumericTextField
+            label="Income-based high %"
+            suffix="%"
+            step={1}
+            min={0}
+            max={100}
+            value={settings.incomeHighPercent}
+            onChange={(value) => setEmergencyFund({ incomeHighPercent: value })}
+          />
         </div>
         <p className="muted">
           Annual income comes from the <Link to="/income">Income</Link> page. Essential expenses come
