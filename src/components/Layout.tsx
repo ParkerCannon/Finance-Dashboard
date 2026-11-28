@@ -7,6 +7,7 @@ const navigation = [
   { to: '/expenses', label: 'Expenses', icon: '≡', end: false },
   { to: '/emergency-fund', label: 'Emergency Fund', icon: '◈', end: false },
   { to: '/calculators', label: 'Calculators', icon: '∑', end: false },
+  { to: '/fx', label: 'FX', icon: '⇄', end: false },
   { to: '/settings', label: 'Settings', icon: '⚙', end: false },
 ]
 
@@ -46,8 +47,8 @@ export function Layout() {
         <div className="sidebar-footer">
           <span className="privacy-dot" />
           <div>
-            <strong>Local only</strong>
-            <span>Your data stays in this browser.</span>
+            <strong>Local data only</strong>
+            <span>Your data stays here; FX rates are fetched on demand.</span>
           </div>
         </div>
       </aside>

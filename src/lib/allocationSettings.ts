@@ -5,9 +5,9 @@ import type {
   SurplusInputMode,
 } from '../types/finance'
 import {
+  buildBudgetAllocationRequests,
   calculateMonthlyBudget,
   percentOfBase,
-  resolveMonthlyContribution,
   roundCurrency,
   savingsAllocationId,
   surplusPercentFromAmount,
@@ -71,23 +71,93 @@ export function getAllocationEditorValue(
   }
 }
 
-export function normalizeSavingsAllocations(data: FinanceData): FinanceData {
-  const remainingIncome = calculateMonthlyBudget(data).remainingIncome
+function normalizePercentShares(shares: number[]): number[] {
+  if (shares.length === 0) return []
+
+  const values = shares.map((share) => Math.max(0, share))
+  const total = values.reduce((sum, value) => sum + value, 0)
+  const next =
+    total > 0
+      ? values.map((value) => roundCurrency((value / total) * 100))
+      : values.map(() => roundCurrency(100 / values.length))
+
+  const residual = roundCurrency(100 - next.reduce((sum, value) => sum + value, 0))
+  if (residual !== 0) {
+    const largestIndex = next.reduce(
+      (largest, value, index) => (value > next[largest] ? index : largest),
+      0,
+    )
+    next[largestIndex] = roundCurrency(next[largestIndex] + residual)
+  }
+  return next
+}
+
+function allocationValueForMode(
+  mode: SurplusInputMode,
+  percent: number,
+  remainingIncome: number,
+): number {
+  return mode === 'percent' ? percent : roundCurrency(remainingIncome * (percent / 100))
+}
+
+export function normalizeAllocationShares(data: FinanceData): FinanceData {
+  const budget = calculateMonthlyBudget(data)
+  const remainingIncome = budget.remainingIncome
+  const requests = buildBudgetAllocationRequests(data, budget)
+  if (requests.length === 0) return data
+
+  const normalized = normalizePercentShares(
+    requests.map(
+      (request) => request.requestedPercent ?? percentOfBase(request.requested, remainingIncome),
+    ),
+  )
+  const percentById = new Map(requests.map((request, index) => [request.id, normalized[index]]))
+  const loanPercent = percentById.get('loan')
+  const mortgagePercent = percentById.get('mortgage')
+
   return {
     ...data,
     calculators: {
       ...data.calculators,
+      loan:
+        loanPercent === undefined
+          ? data.calculators.loan
+          : {
+              ...data.calculators.loan,
+              budgetExtraPrincipal: allocationValueForMode(
+                data.calculators.loan.budgetExtraPrincipalMode,
+                loanPercent,
+                remainingIncome,
+              ),
+            },
+      mortgage:
+        mortgagePercent === undefined
+          ? data.calculators.mortgage
+          : {
+              ...data.calculators.mortgage,
+              budgetExtraPrincipal: allocationValueForMode(
+                data.calculators.mortgage.budgetExtraPrincipalMode,
+                mortgagePercent,
+                remainingIncome,
+              ),
+            },
       savingsGoals: data.calculators.savingsGoals.map((goal) => {
-        const contribution = resolveMonthlyContribution(goal, remainingIncome)
-        const percent =
-          goal.contributionMode === 'percent'
-            ? goal.monthlyContributionPercent
-            : percentOfBase(contribution, remainingIncome)
-        return {
-          ...goal,
-          monthlyContribution: roundCurrency(contribution),
-          monthlyContributionPercent: roundCurrency(Math.max(0, percent)),
-        }
+        const percent = percentById.get(savingsAllocationId(goal.id))
+        if (percent === undefined) return goal
+        const amount = roundCurrency(remainingIncome * (percent / 100))
+        return goal.contributionMode === 'percent'
+          ? {
+              ...goal,
+              monthlyContributionPercent: percent,
+              monthlyContribution: amount,
+              useRemainingIncome: true,
+            }
+          : {
+              ...goal,
+              monthlyContribution: amount,
+              monthlyContributionPercent: percent,
+              useRemainingIncome: false,
+            }
       }),
     },
   }

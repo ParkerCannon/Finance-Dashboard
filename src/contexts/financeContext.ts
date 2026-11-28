@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { FrankfurterRate } from '../lib/frankfurter'
 import type {
   AllocationRequestUpdate,
   BudgetConstraintsSettings,
@@ -15,6 +16,7 @@ import type {
 
 export interface FinanceContextValue {
   data: FinanceData
+  changePrimaryCurrency: (value: string) => Promise<FrankfurterRate | null>
   setIncome: (value: Partial<IncomeData>) => void
   setEmergencyFund: (value: Partial<EmergencyFundSettings>) => void
   addFixedEmergencyExpense: (value: Omit<FixedEmergencyExpense, 'id'>) => void
@@ -45,7 +47,7 @@ export interface FinanceContextValue {
   moveAllocationPriority: (id: string, direction: -1 | 1) => void
   reorderAllocationPriority: (id: string, targetIndex: number) => void
   reorderSavingsAllocation: (id: string, targetIndex: number) => void
-  normalizeSavingsAllocations: () => void
+  normalizeAllocations: () => void
   updateSavingsGoal: (id: string, value: Partial<SavingsGoalInputs>) => void
   addSavingsGoal: () => void
   deleteSavingsGoal: (id: string) => void

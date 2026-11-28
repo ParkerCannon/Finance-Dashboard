@@ -199,7 +199,7 @@ export function Dashboard() {
           <Link to="/calculators/loan">Loans</Link>
           <Link to="/calculators/discretionary-savings">Savings goals</Link>
           <Link to="/calculators/compound-interest">Compound interest</Link>
-          <Link to="/calculators/hourly-income">Hourly → annual</Link>
+          <Link to="/income#hourly-income">Hourly → annual</Link>
         </div>
       </section>
     </div>

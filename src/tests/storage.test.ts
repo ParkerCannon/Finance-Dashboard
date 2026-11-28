@@ -51,6 +51,41 @@ describe('stored calculator settings', () => {
     expect(goal).not.toHaveProperty('allocationEditedAt')
   })
 
+  it('creates defaults in the requested primary currency', () => {
+    expect(createDefaultData().primaryCurrency).toBe('USD')
+    expect(createDefaultData('eur').primaryCurrency).toBe('EUR')
+    expect(createDefaultData('not-a-code').primaryCurrency).toBe('USD')
+  })
+
+  it('defaults the emergency fund income range to 60% and 100%', () => {
+    const legacy = {
+      version: 1,
+      income: { monthlyTakeHome: 4000, annualIncome: 48000, otherMonthlyIncome: 0 },
+      categories: [],
+      expenses: [],
+      emergencyFund: { targetMonths: 3, currentSavings: 0, fixedExpenses: [] },
+    }
+
+    const data = normalizeData(legacy)
+
+    expect(createDefaultData().emergencyFund.incomeLowPercent).toBe(60)
+    expect(createDefaultData().emergencyFund.incomeHighPercent).toBe(100)
+    expect(data.emergencyFund.incomeLowPercent).toBe(60)
+    expect(data.emergencyFund.incomeHighPercent).toBe(100)
+  })
+
+  it('seeds default categories when saved categories are empty', () => {
+    const original = createDefaultData()
+    original.categories = []
+
+    const data = normalizeData(JSON.parse(JSON.stringify(original)))
+
+    expect(data.categories.map((category) => category.name)).toEqual(
+      createDefaultData().categories.map((category) => category.name),
+    )
+    expect(data.categories.filter((category) => category.isEssential).length).toBeGreaterThan(0)
+  })
+
   it('preserves calculator inputs, view selections, and global allocation order', () => {
     const original = createDefaultData()
     original.calculators.budgetConstraints.enabled = false
@@ -121,7 +156,6 @@ describe('stored calculator settings', () => {
       'compound-interest',
       'mortgage',
       'discretionary-savings',
-      'hourly-income',
     ])
   })
 
@@ -221,5 +255,29 @@ describe('stored calculator settings', () => {
     const data = normalizeData(JSON.parse(JSON.stringify(original)))
 
     expect(data.calculators.allocationOrder).toEqual(order)
+  })
+
+  it('migrates a saved primary currency without reordering v5 allocations', () => {
+    const legacy = createDefaultData()
+    legacy.version = 5
+    legacy.primaryCurrency = 'eur'
+    legacy.calculators.allocationOrder = ['mortgage', 'loan']
+
+    const data = normalizeData(JSON.parse(JSON.stringify(legacy)))
+
+    expect(data.version).toBe(DATA_VERSION)
+    expect(data.primaryCurrency).toBe('EUR')
+    expect(data.calculators.allocationOrder).toEqual([
+      'mortgage',
+      'loan',
+      savingsAllocationId(legacy.calculators.savingsGoals[0].id),
+    ])
+  })
+
+  it('falls back to USD for an invalid primary currency', () => {
+    const original = createDefaultData()
+    original.primaryCurrency = 'not-a-currency'
+
+    expect(normalizeData(JSON.parse(JSON.stringify(original))).primaryCurrency).toBe('USD')
   })
 })

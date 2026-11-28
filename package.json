@@ -13,7 +13,7 @@
     "test:watch": "vitest",
     "check:privacy": "node scripts/check-private-data.mjs",
     "check:all": "npm run check:privacy && npm run lint && npm run test && npm run build",
-    "update": "git pull --ff-only origin main && npm ci && npm run build"
+    "update": "git pull --ff-only origin main && npm install --no-audit --no-fund && npm run build"
   },
   "dependencies": {
     "express": "^5.1.0",

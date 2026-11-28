@@ -23,20 +23,22 @@ Finance ThinkDash does **not** connect to banks or financial services. Income, e
 
 ## Requirements
 
-- Node.js LTS
+Finance ThinkDash runs on macOS, Linux, and Windows.
+
+- Node.js `^20.19.0` or `>=22.12.0` (LTS recommended)
 - npm
 - Git
 - GitHub CLI (`gh`) for first-time authentication
 
 ## Setup
 
-```powershell
+```sh
 npm install
 ```
 
 Authenticate GitHub once if you have not already:
 
-```powershell
+```sh
 gh auth login
 ```
 
@@ -44,7 +46,7 @@ gh auth login
 
 Start Vite and the localhost update server together:
 
-```powershell
+```sh
 npm run dev
 ```
 
@@ -70,6 +72,14 @@ All ports resolve from environment variables. Values must be integers from `1` t
 
 Vite dev and the update API cannot use the same port; `npm run dev` fails fast if they collide.
 
+macOS and Linux:
+
+```sh
+VITE_PORT=5174 API_PORT=4174 PREVIEW_PORT=4175 HOST=127.0.0.1 npm run dev
+```
+
+Windows PowerShell:
+
 ```powershell
 $env:VITE_PORT = 5174
 $env:API_PORT = 4174
@@ -82,7 +92,7 @@ Open the Vite URL printed in the terminal. For a production-mode local run:
 
 ## Production build and local run
 
-```powershell
+```sh
 npm run build
 npm start
 ```
@@ -97,13 +107,13 @@ http://127.0.0.1:4173
 
 Run all repository checks:
 
-```powershell
+```sh
 npm run check:all
 ```
 
 Individual checks:
 
-```powershell
+```sh
 npm run check:privacy
 npm run lint
 npm run test
@@ -116,17 +126,17 @@ In the app, go to **Settings → Update from GitHub**.
 
 The button calls a localhost-only endpoint that runs:
 
-```powershell
+```sh
 git pull --ff-only origin main
-npm ci
+npm install --no-audit --no-fund
 npm run build
 ```
 
-It does not send financial data anywhere. It also does not modify browser-stored financial data.
+The update server locates npm automatically on macOS, Linux, and Windows; no shell-specific script is required. It does not send financial data anywhere and does not modify browser-stored financial data.
 
 You can run the same update manually:
 
-```powershell
+```sh
 npm run update
 ```
 
@@ -160,5 +170,5 @@ src/tests/calculations.test.ts
 ## Repository
 
 ```txt
-https://github.com/ParkerCannon/Finance-Dashboard.git
+https://github.com/ParkerCannon/Finance-ThinkDash.git
 ```

@@ -5,6 +5,7 @@ import {
   parseNumericInput,
   stripTypedAffixes,
 } from '../lib/inputParsing'
+import { activeCurrencyPrefix } from '../lib/formatters'
 import {
   evaluateMathExpression,
   looksLikeMathExpression,
@@ -39,6 +40,7 @@ export function NumericTextField({
   const fieldId = useId()
   const [draft, setDraft] = useState(() => formatNumericValue(value))
   const [focused, setFocused] = useState(false)
+  const effectivePrefix = prefix === '$' ? activeCurrencyPrefix() : prefix
 
   const visibleValue = focused ? draft : formatNumericValue(displayValue ?? value)
 
@@ -49,7 +51,7 @@ export function NumericTextField({
 
   const handleChange = (next: string) => {
     setDraft(next)
-    const cleaned = stripTypedAffixes(next, prefix, suffix)
+    const cleaned = stripTypedAffixes(next, effectivePrefix, suffix)
     if (cleaned === '') {
       onChange(0)
       return
@@ -59,7 +61,10 @@ export function NumericTextField({
   }
 
   const handleBlur = () => {
-    const normalized = normalizeNumericInput(stripTypedAffixes(draft, prefix, suffix), { min, max })
+    const normalized = normalizeNumericInput(stripTypedAffixes(draft, effectivePrefix, suffix), {
+      min,
+      max,
+    })
     setDraft(formatNumericValue(normalized))
     onChange(normalized)
     setFocused(false)
@@ -73,7 +78,7 @@ export function NumericTextField({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return
-    const cleaned = stripTypedAffixes(draft, prefix, suffix)
+    const cleaned = stripTypedAffixes(draft, effectivePrefix, suffix)
     const result = evaluateMathExpression(cleaned)
     if (result === null) {
       const plainValue = parseNumericInput(cleaned)
@@ -98,7 +103,7 @@ export function NumericTextField({
     <label className="field" htmlFor={fieldId}>
       <span>{label}</span>
       <span className="input-affix">
-        {prefix ? <span className="affix">{prefix}</span> : null}
+        {effectivePrefix ? <span className="affix">{effectivePrefix}</span> : null}
         <input
           id={fieldId}
           type="text"

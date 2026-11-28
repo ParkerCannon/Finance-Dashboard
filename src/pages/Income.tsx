@@ -1,3 +1,6 @@
+import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
+import { HourlyIncomeTool } from '../components/HourlyIncomeTool'
 import { NumericTextField } from '../components/NumericTextField'
 import { useFinance } from '../hooks/useFinance'
 import { calculateEmergencyFund } from '../lib/calculations'
@@ -5,7 +8,13 @@ import { formatCurrency } from '../lib/formatters'
 
 export function Income() {
   const { data, setIncome } = useFinance()
+  const location = useLocation()
   const summary = calculateEmergencyFund(data)
+
+  useEffect(() => {
+    if (location.hash !== '#hourly-income') return
+    document.getElementById('hourly-income')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [location.hash])
 
   return (
     <div className="page-stack">
@@ -60,6 +69,8 @@ export function Income() {
           <strong>{formatCurrency(summary.netCashFlow)}</strong>
         </div>
       </div>
+
+      <HourlyIncomeTool />
     </div>
   )
 }

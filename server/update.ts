@@ -1,4 +1,8 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcessByStdio } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import type { Readable } from 'node:stream'
 import { projectRoot, getLocalCommit, getRemoteCommit } from './version.js'
 
 export interface CommandResult {
@@ -12,14 +16,21 @@ interface UpdateCheckResult {
   remoteCommit: string
 }
 
-function runCommand(command: string, args: string[]): Promise<CommandResult> {
-  return new Promise((resolve) => {
-    const output: string[] = [`$ ${command} ${args.join(' ')}`.trim()]
-    const child = spawn(command, args, {
-      cwd: projectRoot,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      shell: false,
-    })
+function runCommand(command: string, args: string[], label = [command, ...args].join(' ')): Promise<CommandResult> {
+  return new Promise((resolvePromise) => {
+    const output: string[] = [`$ ${label}`.trim()]
+    let child: ChildProcessByStdio<null, Readable, Readable>
+
+    try {
+      child = spawn(command, args, {
+        cwd: projectRoot,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+    } catch (error) {
+      output.push(`Command failed to start: ${error instanceof Error ? error.message : String(error)}`)
+      resolvePromise({ ok: false, output })
+      return
+    }
 
     const append = (chunk: Buffer | string) => {
       for (const line of String(chunk).split(/\r?\n/)) {
@@ -31,17 +42,64 @@ function runCommand(command: string, args: string[]): Promise<CommandResult> {
     child.stderr.on('data', append)
     child.on('error', (error) => {
       output.push(`Command failed to start: ${error.message}`)
-      resolve({ ok: false, output })
+      resolvePromise({ ok: false, output })
     })
     child.on('close', (code) => {
       output.push(code === 0 ? '✓ Step complete' : `✗ Step failed with exit code ${code}`)
-      resolve({ ok: code === 0, output })
+      resolvePromise({ ok: code === 0, output })
     })
   })
 }
 
-function npmCommand(): string {
-  return process.platform === 'win32' ? 'npm.cmd' : 'npm'
+interface CommandInvocation {
+  command: string
+  args: string[]
+  label: string
+}
+
+function npmInvocation(args: string[]): CommandInvocation {
+  const label = ['npm', ...args].join(' ')
+  const fromEnvironment = process.env.npm_execpath
+  if (fromEnvironment && existsSync(fromEnvironment)) {
+    return { command: process.execPath, args: [fromEnvironment, ...args], label }
+  }
+
+  const alongsideNode = resolve(
+    dirname(process.execPath),
+    'node_modules',
+    'npm',
+    'bin',
+    'npm-cli.js',
+  )
+  if (existsSync(alongsideNode)) {
+    return { command: process.execPath, args: [alongsideNode, ...args], label }
+  }
+
+  if (process.platform === 'win32') {
+    const commandLine = ['npm.cmd', ...args].join(' ')
+    return {
+      command: process.env.ComSpec || 'cmd.exe',
+      args: ['/d', '/s', '/c', commandLine],
+      label: commandLine,
+    }
+  }
+
+  return { command: 'npm', args, label }
+}
+
+function lockfileHash(): string {
+  try {
+    return createHash('sha256')
+      .update(readFileSync(resolve(projectRoot, 'package-lock.json')))
+      .digest('hex')
+  } catch {
+    return ''
+  }
+}
+
+function failedUpdate(output: string[]) {
+  output.push('Update stopped. Your browser-stored financial data was not changed.')
+  return { ok: false, message: 'Update failed. Review the output below.', output }
 }
 
 export async function checkForUpdate(): Promise<UpdateCheckResult> {
@@ -56,20 +114,35 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
 
 export async function runUpdate(): Promise<{ ok: boolean; message: string; output: string[] }> {
   const output: string[] = []
-  const steps: Array<[string, string[]]> = [
-    ['git', ['pull', '--ff-only', 'origin', 'main']],
-    [npmCommand(), ['ci']],
-    [npmCommand(), ['run', 'build']],
-  ]
+  const lockBefore = lockfileHash()
 
-  for (const [command, args] of steps) {
-    const result = await runCommand(command, args)
-    output.push(...result.output)
-    if (!result.ok) {
-      output.push('Update stopped. Your browser-stored financial data was not changed.')
-      return { ok: false, message: 'Update failed. Review the output below.', output }
-    }
+  const pull = await runCommand('git', ['pull', '--ff-only', 'origin', 'main'])
+  output.push(...pull.output)
+  if (!pull.ok) return failedUpdate(output)
+
+  if (lockfileHash() === lockBefore) {
+    output.push('$ npm install skipped (dependencies unchanged)')
+    output.push('✓ Step complete')
+  } else {
+    const installCommand = npmInvocation([
+      'install',
+      '--no-save',
+      '--no-audit',
+      '--no-fund',
+    ])
+    const install = await runCommand(
+      installCommand.command,
+      installCommand.args,
+      installCommand.label,
+    )
+    output.push(...install.output)
+    if (!install.ok) return failedUpdate(output)
   }
+
+  const buildCommand = npmInvocation(['run', 'build'])
+  const build = await runCommand(buildCommand.command, buildCommand.args, buildCommand.label)
+  output.push(...build.output)
+  if (!build.ok) return failedUpdate(output)
 
   output.push('Update complete. The app will reload.')
   return { ok: true, message: 'Update complete. Reloading…', output }

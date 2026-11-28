@@ -13,10 +13,11 @@ import type {
 } from '../types/finance'
 import { DEFAULT_CALCULATOR_ORDER, normalizeCalculatorOrder } from './calculatorOrder'
 import { savingsAllocationId } from './calculations'
-import { id } from './formatters'
+import { DEFAULT_PRIMARY_CURRENCY, id, normalizeCurrencyCode } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
-export const DATA_VERSION = 5
+export const DATA_VERSION = 6
+const ALLOCATION_MIGRATION_VERSION = 5
 
 const LOAN_ALLOCATION_ID = 'loan'
 const MORTGAGE_ALLOCATION_ID = 'mortgage'
@@ -60,7 +61,9 @@ export function createSavingsGoal(index: number, overrides: Partial<SavingsGoal>
   }
 }
 
-export function createDefaultData(): FinanceData {
+export function createDefaultData(
+  primaryCurrency: string = DEFAULT_PRIMARY_CURRENCY,
+): FinanceData {
   const categoryNames: Array<[string, boolean, string]> = [
     ['Housing', true, '#6366f1'],
     ['Utilities', true, '#0ea5e9'],
@@ -86,6 +89,7 @@ export function createDefaultData(): FinanceData {
 
   return {
     version: DATA_VERSION,
+    primaryCurrency: normalizeCurrencyCode(primaryCurrency),
     income: {
       monthlyTakeHome: 0,
       annualIncome: 0,
@@ -95,8 +99,8 @@ export function createDefaultData(): FinanceData {
     expenses: [],
     emergencyFund: {
       targetMonths: 6,
-      incomeLowPercent: 10,
-      incomeHighPercent: 30,
+      incomeLowPercent: 60,
+      incomeHighPercent: 100,
       currentSavings: 0,
       fixedExpenses: [],
     },
@@ -402,7 +406,7 @@ export function normalizeData(value: unknown): FinanceData {
   const raw = value as Partial<FinanceData>
 
   const rawCategories = Array.isArray(raw.categories) ? raw.categories : defaults.categories
-  const categories: Category[] = rawCategories
+  const normalizedCategories: Category[] = rawCategories
     .filter((category): category is Category => Boolean(category) && typeof category.id === 'string')
     .map((category, index) => ({
       id: category.id,
@@ -411,6 +415,7 @@ export function normalizeData(value: unknown): FinanceData {
       isEssential: Boolean(category.isEssential),
       sortOrder: numberOrZero(category.sortOrder ?? index),
     }))
+  const categories = normalizedCategories.length > 0 ? normalizedCategories : defaults.categories
 
   const categoryIds = new Set(categories.map((category) => category.id))
   const rawExpenses = Array.isArray(raw.expenses) ? raw.expenses : []
@@ -448,7 +453,7 @@ export function normalizeData(value: unknown): FinanceData {
   const calculators = normalizeCalculators(raw.calculators, defaults.calculators)
   const rawCalculators = recordOrEmpty(raw.calculators)
   const allocationOrder =
-    numberOrZero(raw.version) < DATA_VERSION
+    numberOrZero(raw.version) < ALLOCATION_MIGRATION_VERSION
       ? migrateAllocationOrder(rawCalculators, calculators.savingsGoals)
       : normalizeAllocationOrder(
           rawCalculators.allocationOrder,
@@ -458,6 +463,7 @@ export function normalizeData(value: unknown): FinanceData {
 
   return {
     version: DATA_VERSION,
+    primaryCurrency: normalizeCurrencyCode(raw.primaryCurrency),
     income: {
       monthlyTakeHome: numberOrZero(raw.income?.monthlyTakeHome),
       annualIncome: numberOrZero(raw.income?.annualIncome),
@@ -467,8 +473,8 @@ export function normalizeData(value: unknown): FinanceData {
     expenses,
     emergencyFund: {
       targetMonths: numberOrZero(raw.emergencyFund?.targetMonths) || 6,
-      incomeLowPercent: numberOrZero(raw.emergencyFund?.incomeLowPercent) || 10,
-      incomeHighPercent: numberOrZero(raw.emergencyFund?.incomeHighPercent) || 30,
+      incomeLowPercent: numberOrZero(raw.emergencyFund?.incomeLowPercent) || 60,
+      incomeHighPercent: numberOrZero(raw.emergencyFund?.incomeHighPercent) || 100,
       currentSavings: numberOrZero(raw.emergencyFund?.currentSavings),
       fixedExpenses,
     },

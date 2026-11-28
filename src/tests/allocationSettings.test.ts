@@ -5,7 +5,7 @@ import {
   createAllocationValueUpdate,
   formatAllocationDetail,
   getAllocationEditorValue,
-  normalizeSavingsAllocations,
+  normalizeAllocationShares,
   reorderAllocationOrder,
 } from '../lib/allocationSettings'
 import {
@@ -68,39 +68,83 @@ describe('allocation detail formatting', () => {
   })
 })
 
-describe('savings allocation normalization', () => {
-  it('syncs stored dollars and percent without changing modes or order', () => {
+describe('allocation normalization', () => {
+  it('scales every active request proportionally to 100% and keeps modes and order', () => {
     const data = allocationData()
     const base = data.calculators.savingsGoals[0]
+    data.calculators.loan.budgetExtraPrincipalMode = 'percent'
+    data.calculators.loan.budgetExtraPrincipal = 80
+    data.calculators.mortgage.budgetExtraPrincipalMode = 'percent'
+    data.calculators.mortgage.budgetExtraPrincipal = 60
     data.calculators.savingsGoals = [
       {
         ...base,
         id: 'goal-percent',
         contributionMode: 'percent',
-        monthlyContributionPercent: 25,
-        monthlyContribution: 123,
+        monthlyContributionPercent: 40,
+        monthlyContribution: 999,
         useRemainingIncome: false,
       },
       {
         ...base,
         id: 'goal-amount',
         contributionMode: 'amount',
-        monthlyContribution: 400,
-        monthlyContributionPercent: 99,
+        monthlyContribution: 200,
+        monthlyContributionPercent: 999,
         useRemainingIncome: false,
       },
     ]
     const originalOrder = [...data.calculators.allocationOrder]
 
-    const next = normalizeSavingsAllocations(data)
+    const next = normalizeAllocationShares(data)
 
     expect(next.calculators.allocationOrder).toEqual(originalOrder)
-    expect(next.calculators.savingsGoals[0].contributionMode).toBe('percent')
-    expect(next.calculators.savingsGoals[0].monthlyContribution).toBe(250)
-    expect(next.calculators.savingsGoals[0].monthlyContributionPercent).toBe(25)
-    expect(next.calculators.savingsGoals[1].contributionMode).toBe('amount')
-    expect(next.calculators.savingsGoals[1].monthlyContribution).toBe(400)
-    expect(next.calculators.savingsGoals[1].monthlyContributionPercent).toBe(40)
+    expect(next.calculators.loan.budgetExtraPrincipalMode).toBe('percent')
+    expect(next.calculators.loan.budgetExtraPrincipal).toBe(40)
+    expect(next.calculators.mortgage.budgetExtraPrincipalMode).toBe('percent')
+    expect(next.calculators.mortgage.budgetExtraPrincipal).toBe(30)
+    expect(next.calculators.savingsGoals[0]).toMatchObject({
+      contributionMode: 'percent',
+      monthlyContribution: 200,
+      monthlyContributionPercent: 20,
+      useRemainingIncome: true,
+    })
+    expect(next.calculators.savingsGoals[1]).toMatchObject({
+      contributionMode: 'amount',
+      monthlyContribution: 100,
+      monthlyContributionPercent: 10,
+      useRemainingIncome: false,
+    })
+    expect(allocationFor(next).totalRequested).toBe(1000)
+  })
+
+  it('rounds to an exact 100% total and splits evenly when nothing is entered', () => {
+    const data = allocationData()
+    const base = data.calculators.savingsGoals[0]
+    data.calculators.loan.view = 'manual'
+    data.calculators.mortgage.view = 'manual'
+    data.calculators.savingsGoals = [1, 2, 3].map((index) => ({
+      ...base,
+      id: `goal-${index}`,
+      contributionMode: 'percent' as const,
+      monthlyContributionPercent: 1,
+      monthlyContribution: 0,
+      useRemainingIncome: true,
+    }))
+
+    const rounded = normalizeAllocationShares(data)
+    expect(rounded.calculators.savingsGoals.map((goal) => goal.monthlyContributionPercent)).toEqual(
+      [33.34, 33.33, 33.33],
+    )
+
+    data.calculators.savingsGoals = data.calculators.savingsGoals.map((goal) => ({
+      ...goal,
+      monthlyContributionPercent: 0,
+    }))
+    const split = normalizeAllocationShares(data)
+    expect(split.calculators.savingsGoals.map((goal) => goal.monthlyContributionPercent)).toEqual([
+      33.34, 33.33, 33.33,
+    ])
   })
 })
 

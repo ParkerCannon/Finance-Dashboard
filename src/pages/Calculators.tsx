@@ -41,16 +41,10 @@ const calculators: CalculatorCardInfo[] = [
     title: 'Compound interest',
     description: 'Model deposits, recurring contributions, interest compounding, and growth.',
   },
-  {
-    id: 'hourly-income',
-    icon: '◷',
-    title: 'Hourly → annual income',
-    description: 'Convert an hourly rate into annual, monthly, and weekly pay with tax estimates.',
-  },
 ]
 
 export function Calculators() {
-  const { data, setBudgetConstraints, reorderCalculator, normalizeSavingsAllocations } = useFinance()
+  const { data, setBudgetConstraints, reorderCalculator, normalizeAllocations } = useFinance()
   const allocation = useBudgetAllocation()
   const calculatorOrder = data.calculators.calculatorOrder
   const calculatorById = new Map(calculators.map((calculator) => [calculator.id, calculator]))
@@ -81,11 +75,11 @@ export function Calculators() {
           <button
             className="button secondary small"
             type="button"
-            disabled={data.calculators.savingsGoals.length === 0}
-            title="Sync each savings goal's dollar amount and percent with Remaining income"
-            onClick={normalizeSavingsAllocations}
+            disabled={allocation.allocations.length === 0}
+            title="Scale every payoff and savings request proportionally so its percentages total 100%"
+            onClick={normalizeAllocations}
           >
-            Normalize savings
+            Normalize goals
           </button>
         </div>
         <label className="checkbox-field">

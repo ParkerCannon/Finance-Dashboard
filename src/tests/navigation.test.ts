@@ -11,6 +11,7 @@ describe('hierarchy navigation', () => {
     expect(getParentPath('/expenses')).toBe('/')
     expect(getParentPath('/emergency-fund')).toBe('/')
     expect(getParentPath('/settings')).toBe('/')
+    expect(getParentPath('/fx')).toBe('/')
     expect(getParentPath('/calculators')).toBe('/')
   })
 

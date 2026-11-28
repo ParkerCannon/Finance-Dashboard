@@ -1382,6 +1382,41 @@ textarea {
   color: #fff;
 }
 
+#hourly-income {
+  scroll-margin-top: 96px;
+}
+
+.fx-swap-button {
+  min-height: 43px;
+  align-self: end;
+}
+
+.fx-rate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: rgba(124, 140, 248, 0.08);
+}
+
+.fx-rate-row span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fx-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .inline-message,
 .inline-success,
 .inline-warning {

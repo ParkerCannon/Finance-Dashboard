@@ -15,12 +15,14 @@ import type {
 } from '../types/finance'
 import {
   applyAllocationRequestUpdate,
-  normalizeSavingsAllocations,
+  normalizeAllocationShares,
   reorderAllocationOrder,
 } from '../lib/allocationSettings'
 import { savingsAllocationId } from '../lib/calculations'
+import { convertFinanceData } from '../lib/currencyConversion'
+import { fetchRate } from '../lib/frankfurter'
 import { reorderIds, reorderSubsetOrder } from '../lib/reorder'
-import { id } from '../lib/formatters'
+import { id, normalizeCurrencyCode, setDisplayCurrency } from '../lib/formatters'
 import {
   clearStoredData,
   createDefaultData,
@@ -32,6 +34,7 @@ import {
 import { FinanceContext, type FinanceContextValue } from './financeContext'
 
 type Action =
+  | { type: 'convert-currency'; rate: number; currency: string }
   | { type: 'set-income'; value: Partial<IncomeData> }
   | { type: 'set-emergency-fund'; value: Partial<EmergencyFundSettings> }
   | { type: 'add-fixed-emergency-expense'; value: FixedEmergencyExpense }
@@ -63,7 +66,7 @@ type Action =
   | { type: 'move-allocation-priority'; id: string; direction: -1 | 1 }
   | { type: 'reorder-allocation-priority'; id: string; targetIndex: number }
   | { type: 'reorder-savings-allocation'; id: string; targetIndex: number }
-  | { type: 'normalize-savings-allocations' }
+  | { type: 'normalize-allocations' }
   | { type: 'update-savings-goal'; id: string; value: Partial<SavingsGoalInputs> }
   | { type: 'add-savings-goal'; value: SavingsGoal }
   | { type: 'delete-savings-goal'; id: string }
@@ -71,6 +74,8 @@ type Action =
 
 function reducer(state: FinanceData, action: Action): FinanceData {
   switch (action.type) {
+    case 'convert-currency':
+      return convertFinanceData(state, action.rate, action.currency)
     case 'set-income':
       return { ...state, income: { ...state.income, ...action.value } }
     case 'set-emergency-fund':
@@ -172,7 +177,7 @@ function reducer(state: FinanceData, action: Action): FinanceData {
     case 'replace-all':
       return normalizeData(action.value)
     case 'reset':
-      return createDefaultData()
+      return createDefaultData(state.primaryCurrency)
     case 'apply-hourly-income':
       return {
         ...state,
@@ -299,8 +304,8 @@ function reducer(state: FinanceData, action: Action): FinanceData {
         },
       }
     }
-    case 'normalize-savings-allocations':
-      return normalizeSavingsAllocations(state)
+    case 'normalize-allocations':
+      return normalizeAllocationShares(state)
     case 'update-savings-goal':
       return {
         ...state,
@@ -364,9 +369,19 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     saveData(data)
   }, [data])
 
+  setDisplayCurrency(data.primaryCurrency)
+
   const value = useMemo<FinanceContextValue>(
     () => ({
       data,
+      changePrimaryCurrency: async (value) => {
+        const from = normalizeCurrencyCode(data.primaryCurrency)
+        const to = normalizeCurrencyCode(value)
+        if (from === to) return null
+        const rate = await fetchRate(from, to)
+        dispatch({ type: 'convert-currency', rate: rate.rate, currency: to })
+        return rate
+      },
       setIncome: (income) => dispatch({ type: 'set-income', value: income }),
       setEmergencyFund: (emergencyFund) =>
         dispatch({ type: 'set-emergency-fund', value: emergencyFund }),
@@ -415,7 +430,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'reorder-allocation-priority', id: allocationId, targetIndex }),
       reorderSavingsAllocation: (allocationId, targetIndex) =>
         dispatch({ type: 'reorder-savings-allocation', id: allocationId, targetIndex }),
-      normalizeSavingsAllocations: () => dispatch({ type: 'normalize-savings-allocations' }),
+      normalizeAllocations: () => dispatch({ type: 'normalize-allocations' }),
       updateSavingsGoal: (goalId, value) =>
         dispatch({ type: 'update-savings-goal', id: goalId, value }),
       addSavingsGoal: () =>

@@ -2,7 +2,15 @@ import { useEffect, useState, type ChangeEvent } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useFinance } from '../hooks/useFinance'
 import { exportData, parseImportedData } from '../lib/exportImport'
+import {
+  FALLBACK_FIAT_CURRENCIES,
+  fetchCurrencies,
+  type FrankfurterCurrency,
+} from '../lib/frankfurter'
+import { normalizeCurrencyCode } from '../lib/formatters'
 import { APP_VERSION } from '../version'
+
+const rateFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 })
 
 interface VersionInfo {
   version: string
@@ -21,6 +29,27 @@ interface UpdateResult {
   ok: boolean
   message: string
   output: string[]
+}
+
+function currencyOptionsFor(
+  currencies: FrankfurterCurrency[],
+  primaryCurrency: string,
+): FrankfurterCurrency[] {
+  const source = currencies.length > 0 ? currencies : FALLBACK_FIAT_CURRENCIES
+  const options = [...source]
+  if (!options.some((currency) => currency.iso_code === primaryCurrency)) {
+    options.push({
+      iso_code: primaryCurrency,
+      name: primaryCurrency,
+      symbol: '',
+      type: 'currency',
+    })
+  }
+  return options.sort((a, b) => a.iso_code.localeCompare(b.iso_code))
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
 }
 
 const apiHeaders = {
@@ -45,8 +74,13 @@ async function fetchVersion(): Promise<VersionInfo | null> {
 }
 
 export function Settings() {
-  const { data, replaceAll, resetAll } = useFinance()
+  const { data, changePrimaryCurrency, replaceAll, resetAll } = useFinance()
   const [message, setMessage] = useState('')
+  const [currencyOptions, setCurrencyOptions] = useState<FrankfurterCurrency[]>([])
+  const [convertingTo, setConvertingTo] = useState('')
+  const [retryCurrency, setRetryCurrency] = useState('')
+  const [currencyMessage, setCurrencyMessage] = useState('')
+  const [currencyError, setCurrencyError] = useState('')
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null)
   const [updateCheck, setUpdateCheck] = useState<UpdateCheck | null>(null)
   const [updateOutput, setUpdateOutput] = useState<string[]>([])
@@ -54,6 +88,8 @@ export function Settings() {
   const [updating, setUpdating] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmUpdate, setConfirmUpdate] = useState(false)
+  const primaryCurrency = normalizeCurrencyCode(data.primaryCurrency)
+  const converting = Boolean(convertingTo)
 
   useEffect(() => {
     let active = true
@@ -62,6 +98,22 @@ export function Settings() {
     })
     return () => {
       active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    fetchCurrencies(controller.signal)
+      .then((currencies) => {
+        if (active) setCurrencyOptions(currencies)
+      })
+      .catch((fetchError: unknown) => {
+        if (active && !isAbortError(fetchError)) setCurrencyOptions([])
+      })
+    return () => {
+      active = false
+      controller.abort()
     }
   }, [])
 
@@ -81,6 +133,32 @@ export function Settings() {
       setMessage('Could not import that file. Make sure it is a Finance ThinkDash JSON backup.')
     } finally {
       event.target.value = ''
+    }
+  }
+
+  const handleCurrencyChange = async (next: string) => {
+    const target = normalizeCurrencyCode(next)
+    if (converting || target === primaryCurrency) return
+
+    setRetryCurrency(target)
+    setConvertingTo(target)
+    setCurrencyError('')
+    setCurrencyMessage('')
+
+    try {
+      const rate = await changePrimaryCurrency(target)
+      if (rate) {
+        setCurrencyMessage(
+          `Converted saved amounts at 1 ${rate.base} = ${rateFormatter.format(rate.rate)} ${rate.quote} (${rate.date}).`,
+        )
+        setRetryCurrency('')
+      }
+    } catch {
+      setCurrencyError(
+        `Could not load a ${primaryCurrency} → ${target} rate. Your currency and saved amounts are unchanged.`,
+      )
+    } finally {
+      setConvertingTo('')
     }
   }
 
@@ -130,6 +208,56 @@ export function Settings() {
       <section className="panel">
         <div className="panel-header">
           <div>
+            <span className="eyebrow">Currency</span>
+            <h2>Primary currency</h2>
+          </div>
+        </div>
+        <div className="form-grid">
+          <label className="field">
+            <span>Display currency</span>
+            <select
+              value={primaryCurrency}
+              disabled={converting}
+              onChange={(event) => {
+                void handleCurrencyChange(event.target.value)
+              }}
+            >
+              {currencyOptionsFor(currencyOptions, primaryCurrency).map((currency) => (
+                <option key={currency.iso_code} value={currency.iso_code}>
+                  {currency.iso_code} — {currency.name}
+                </option>
+              ))}
+            </select>
+            {converting ? (
+              <small>Converting saved amounts from {primaryCurrency} to {convertingTo}…</small>
+            ) : (
+              <small>
+                Changing this converts saved amounts with the latest Frankfurter reference rate.
+                Only currency codes are sent; your amounts stay local.
+              </small>
+            )}
+          </label>
+        </div>
+        {currencyMessage ? <p className="inline-success">{currencyMessage}</p> : null}
+        {currencyError ? (
+          <div className="inline-warning fx-error">
+            <span>{currencyError}</span>
+            <button
+              className="button secondary small"
+              type="button"
+              onClick={() => {
+                void handleCurrencyChange(retryCurrency)
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="panel">
+        <div className="panel-header">
+          <div>
             <span className="eyebrow">Backup</span>
             <h2>Your data stays local</h2>
           </div>
@@ -168,7 +296,7 @@ export function Settings() {
           </div>
           <div>
             <span>Remote commit</span>
-            <strong>{updateCheck?.remoteCommit ?? 'Not checked'}</strong>
+            <strong>{updateCheck?.remoteCommit.slice(0, 12) ?? 'Not checked'}</strong>
           </div>
         </div>
         {versionInfo?.dirty ? (
@@ -194,8 +322,9 @@ export function Settings() {
           <pre className="update-log">{updateOutput.join('\n')}</pre>
         ) : null}
         <p className="muted">
-          Updates run only on this computer through a localhost-only service. The app sends no
-          financial data to GitHub or anywhere else.
+          Updates run only on this computer through a localhost-only service. The FX converter and
+          primary-currency conversion request reference rates from Frankfurter using only currency
+          codes; they never send your amounts or saved financial data.
         </p>
       </section>
 

@@ -120,6 +120,7 @@ export interface CalculatorSettings {
 
 export interface FinanceData {
   version: number
+  primaryCurrency: string
   income: IncomeData
   categories: Category[]
   expenses: Expense[]

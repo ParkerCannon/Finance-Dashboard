@@ -3,7 +3,6 @@ export const CALCULATOR_IDS = [
   'loan',
   'discretionary-savings',
   'compound-interest',
-  'hourly-income',
 ] as const
 
 export type CalculatorId = (typeof CALCULATOR_IDS)[number]
@@ -13,7 +12,6 @@ export const CALCULATOR_ROUTES: Record<CalculatorId, string> = {
   loan: '/calculators/loan',
   'discretionary-savings': '/calculators/discretionary-savings',
   'compound-interest': '/calculators/compound-interest',
-  'hourly-income': '/calculators/hourly-income',
 }
 
 export const DEFAULT_CALCULATOR_ORDER: string[] = [...CALCULATOR_IDS]

@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { NumberField } from '../../components/NumberField'
-import { ResultTile } from '../../components/ResultTile'
-import { useFinance } from '../../hooks/useFinance'
-import { calculateHourlyIncome } from '../../lib/calculations'
-import { formatCurrency, formatNumber } from '../../lib/formatters'
-import type { EmploymentType, HourlyIncomeInputs } from '../../types/finance'
+import { useFinance } from '../hooks/useFinance'
+import { calculateHourlyIncome } from '../lib/calculations'
+import { formatCurrency, formatNumber } from '../lib/formatters'
+import type { EmploymentType, HourlyIncomeInputs } from '../types/finance'
+import { NumberField } from './NumberField'
+import { ResultTile } from './ResultTile'
 
-export function HourlyIncomeCalculator() {
+interface HourlyIncomeToolProps {
+  id?: string
+}
+
+export function HourlyIncomeTool({ id = 'hourly-income' }: HourlyIncomeToolProps) {
   const { data, applyHourlyIncome, setHourlyIncomeInputs } = useFinance()
   const inputs = data.calculators.hourlyIncome
   const [applied, setApplied] = useState(false)
@@ -33,8 +37,8 @@ export function HourlyIncomeCalculator() {
   }
 
   return (
-    <div className="page-stack">
-      <section className="panel">
+    <>
+      <section className="panel" id={id}>
         <div className="panel-header">
           <div>
             <span className="eyebrow">Hourly to annual</span>
@@ -153,6 +157,6 @@ export function HourlyIncomeCalculator() {
           advice.
         </p>
       </section>
-    </div>
+    </>
   )
 }
