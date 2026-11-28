@@ -1,6 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { CategoryPieChart, type CategorySpendSlice } from '../components/CategoryPieChart'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { MathTextArea } from '../components/MathTextArea'
+import { MathTextInput } from '../components/MathTextInput'
 import { Modal } from '../components/Modal'
 import { useFinance } from '../hooks/useFinance'
 import { FREQUENCY_LABELS, normalizeToMonthly } from '../lib/calculations'
@@ -398,11 +400,11 @@ export function Expenses() {
           <form id="category-form" className="form-grid" onSubmit={saveCategory}>
             <label className="field full-width">
               <span>Category name</span>
-              <input
+              <MathTextInput
                 autoFocus
                 type="text"
                 value={categoryForm.name}
-                onChange={(event) => setCategoryForm({ ...categoryForm, name: event.target.value })}
+                onChange={(name) => setCategoryForm({ ...categoryForm, name })}
                 placeholder="e.g. Rent, Groceries, Travel"
               />
             </label>
@@ -465,28 +467,28 @@ export function Expenses() {
           <form id="expense-form" className="form-grid" onSubmit={saveExpense}>
             <label className="field full-width">
               <span>Expense name</span>
-              <input
+              <MathTextInput
                 autoFocus
                 type="text"
                 value={expenseForm.name}
-                onChange={(event) => setExpenseForm({ ...expenseForm, name: event.target.value })}
+                onChange={(name) => setExpenseForm({ ...expenseForm, name })}
                 placeholder="e.g. Internet bill"
               />
             </label>
 
             <label className="field">
               <span>Amount</span>
-              <input
+              <MathTextInput
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
                 placeholder="0.00"
                 value={expenseForm.amount}
-                onChange={(event) =>
-                  setExpenseForm({ ...expenseForm, amount: event.target.value })
-                }
+                onChange={(amount) => setExpenseForm({ ...expenseForm, amount })}
               />
-              <small>Leave blank to save as 0. Decimals are supported.</small>
+              <small>
+                Type math and press Enter to calculate. Leave blank to save as 0.
+              </small>
             </label>
 
             <label className="field">
@@ -541,10 +543,10 @@ export function Expenses() {
 
             <label className="field full-width">
               <span>Notes</span>
-              <textarea
+              <MathTextArea
                 rows={3}
                 value={expenseForm.notes}
-                onChange={(event) => setExpenseForm({ ...expenseForm, notes: event.target.value })}
+                onChange={(notes) => setExpenseForm({ ...expenseForm, notes })}
                 placeholder="Optional details"
               />
             </label>

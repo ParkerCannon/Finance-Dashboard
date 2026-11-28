@@ -1,5 +1,6 @@
-import { useId, useState } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
 import { parseDateInput } from '../lib/inputParsing'
+import { evaluateDateMathExpression, looksLikeMathExpression } from '../lib/mathExpression'
 
 interface DateTextFieldProps {
   label: string
@@ -42,6 +43,20 @@ export function DateTextField({ label, value, onChange, hint }: DateTextFieldPro
     setFocused(false)
   }
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return
+    const result = evaluateDateMathExpression(draft, value)
+    if (result === null) {
+      if (looksLikeMathExpression(draft)) event.preventDefault()
+      return
+    }
+
+    event.preventDefault()
+    setDraft(result)
+    onChange(result)
+    setError('')
+  }
+
   return (
     <label className="field" htmlFor={fieldId}>
       <span>{label}</span>
@@ -52,8 +67,10 @@ export function DateTextField({ label, value, onChange, hint }: DateTextFieldPro
         autoComplete="off"
         placeholder="YYYY-MM-DD"
         value={displayValue}
+        title="Type a date, or math such as +7 for a day offset, and press Enter to calculate."
         onFocus={handleFocus}
         onChange={(event) => handleChange(event.target.value)}
+        onKeyDown={handleKeyDown}
         onBlur={handleBlur}
         aria-invalid={error.length > 0}
       />

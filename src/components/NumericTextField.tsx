@@ -1,5 +1,10 @@
-import { useId, useState } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
 import { formatNumericValue, normalizeNumericInput, parseNumericInput } from '../lib/inputParsing'
+import {
+  evaluateMathExpression,
+  looksLikeMathExpression,
+  MATH_INPUT_TITLE,
+} from '../lib/mathExpression'
 
 interface NumericTextFieldProps {
   label: string
@@ -52,6 +57,26 @@ export function NumericTextField({
     setFocused(false)
   }
 
+  const clampValue = (value: number) => {
+    if (min !== undefined && value < min) return min
+    if (max !== undefined && value > max) return max
+    return value
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return
+    const result = evaluateMathExpression(draft)
+    if (result === null) {
+      if (looksLikeMathExpression(draft)) event.preventDefault()
+      return
+    }
+
+    event.preventDefault()
+    const clamped = clampValue(result)
+    setDraft(formatNumericValue(clamped))
+    onChange(clamped)
+  }
+
   return (
     <label className="field" htmlFor={fieldId}>
       <span>{label}</span>
@@ -63,8 +88,10 @@ export function NumericTextField({
           inputMode={step < 1 ? 'decimal' : 'numeric'}
           autoComplete="off"
           value={displayValue}
+          title={MATH_INPUT_TITLE}
           onFocus={handleFocus}
           onChange={(event) => handleChange(event.target.value)}
+          onKeyDown={handleKeyDown}
           onBlur={handleBlur}
         />
         {suffix ? <span className="affix">{suffix}</span> : null}

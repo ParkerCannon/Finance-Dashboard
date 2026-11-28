@@ -61,3 +61,18 @@ export function parseDateInput(raw: string): string | null {
 
   return null
 }
+
+export function addDaysToDateInput(raw: string, days: number): string | null {
+  if (!Number.isInteger(days)) return null
+  const parsed = parseDateInput(raw)
+  if (!parsed) return null
+
+  const date = new Date(`${parsed}T00:00:00Z`)
+  if (Number.isNaN(date.getTime())) return null
+  date.setUTCDate(date.getUTCDate() + days)
+
+  const year = String(date.getUTCFullYear()).padStart(4, '0')
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(date.getUTCDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}

@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { useState, type FormEvent } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { MathTextArea } from '../components/MathTextArea'
+import { MathTextInput } from '../components/MathTextInput'
 import { Modal } from '../components/Modal'
 import { NumericTextField } from '../components/NumericTextField'
 import { ProgressBar } from '../components/ProgressBar'
@@ -263,13 +265,11 @@ export function EmergencyFund() {
           <form id="fixed-expense-form" className="form-grid" onSubmit={saveFixedExpense}>
             <label className="field full-width">
               <span>Expense name</span>
-              <input
+              <MathTextInput
                 autoFocus
                 type="text"
                 value={fixedExpenseForm.name}
-                onChange={(event) =>
-                  setFixedExpenseForm({ ...fixedExpenseForm, name: event.target.value })
-                }
+                onChange={(name) => setFixedExpenseForm({ ...fixedExpenseForm, name })}
                 placeholder="e.g. Car repair fund"
               />
             </label>
@@ -285,12 +285,10 @@ export function EmergencyFund() {
 
             <label className="field full-width">
               <span>Notes</span>
-              <textarea
+              <MathTextArea
                 rows={3}
                 value={fixedExpenseForm.notes}
-                onChange={(event) =>
-                  setFixedExpenseForm({ ...fixedExpenseForm, notes: event.target.value })
-                }
+                onChange={(notes) => setFixedExpenseForm({ ...fixedExpenseForm, notes })}
                 placeholder="Optional details"
               />
             </label>
