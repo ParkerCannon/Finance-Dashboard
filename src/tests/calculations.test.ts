@@ -8,6 +8,7 @@ import {
   calculateMortgage,
   calculateSavingsGoal,
   normalizeToMonthly,
+  resolveBudgetExtraPrincipal,
 } from '../lib/calculations'
 import { createDefaultData } from '../lib/storage'
 import type { FinanceData, SavingsGoalInputs } from '../types/finance'
@@ -528,6 +529,30 @@ describe('budget-based payoff projections', () => {
     )
     expect(accelerated.schedule.length).toBeLessThan(base.schedule.length)
     expect(accelerated.totalInterest).toBeLessThan(base.totalInterest)
+  })
+
+  it('applies a percentage of the suggested surplus', () => {
+    expect(resolveBudgetExtraPrincipal(800, null, 'percent')).toBe(800)
+    expect(resolveBudgetExtraPrincipal(800, 25, 'percent')).toBe(200)
+    expect(resolveBudgetExtraPrincipal(800, 150, 'percent')).toBe(800)
+    expect(resolveBudgetExtraPrincipal(800, 250, 'amount')).toBe(250)
+    expect(resolveBudgetExtraPrincipal(800, -50, 'amount')).toBe(0)
+  })
+
+  it('scales the payoff schedule when a percentage of surplus is applied', () => {
+    const inputs = createDefaultData().calculators.loan.inputs
+    const base = calculateLoan(inputs)
+    const suggestedExtra = 600
+    const halfExtra = resolveBudgetExtraPrincipal(suggestedExtra, 50, 'percent')
+    const fullExtra = resolveBudgetExtraPrincipal(suggestedExtra, null, 'percent')
+    const half = calculateLoan({ ...inputs, extraPrincipal: halfExtra })
+    const full = calculateLoan({ ...inputs, extraPrincipal: fullExtra })
+
+    expect(halfExtra).toBe(300)
+    expect(half.schedule[0].extraPrincipal).toBeCloseTo(300, 2)
+    expect(full.schedule[0].extraPrincipal).toBeCloseTo(600, 2)
+    expect(full.schedule.length).toBeLessThanOrEqual(half.schedule.length)
+    expect(base.schedule.length).toBeGreaterThanOrEqual(half.schedule.length)
   })
 })
 

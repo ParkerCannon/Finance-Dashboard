@@ -48,6 +48,8 @@ export interface EmergencyFundSettings {
 
 export type PayoffView = 'budget' | 'manual'
 
+export type SurplusInputMode = 'amount' | 'percent'
+
 export interface MonthlyBudgetSummary {
   monthlyIncome: number
   monthlyExpenses: number
@@ -61,11 +63,13 @@ export interface CalculatorSettings {
     view: PayoffView
     inputs: LoanInputs
     budgetExtraPrincipal: number | null
+    budgetExtraPrincipalMode: SurplusInputMode
   }
   mortgage: {
     view: PayoffView
     inputs: MortgageInputs
     budgetExtraPrincipal: number | null
+    budgetExtraPrincipalMode: SurplusInputMode
   }
   compoundInterest: CompoundInterestInputs
   hourlyIncome: HourlyIncomeInputs

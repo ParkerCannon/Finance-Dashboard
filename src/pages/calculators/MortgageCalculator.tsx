@@ -3,27 +3,41 @@ import { AmortizationTable } from '../../components/AmortizationTable'
 import { NumberField } from '../../components/NumberField'
 import { PayoffTimeline } from '../../components/PayoffTimeline'
 import { ResultTile } from '../../components/ResultTile'
+import { SurplusMeter } from '../../components/SurplusMeter'
 import { ViewToggle } from '../../components/ViewToggle'
 import { useFinance } from '../../hooks/useFinance'
 import { useMonthlyBudget } from '../../hooks/useMonthlyBudget'
-import { calculateMortgage } from '../../lib/calculations'
+import {
+  calculateMortgage,
+  resolveBudgetExtraPrincipal,
+  roundCurrency,
+} from '../../lib/calculations'
 import { formatCurrency, formatDate } from '../../lib/formatters'
-import type { MortgageInputs, PayoffView } from '../../types/finance'
+import type { MortgageInputs, PayoffView, SurplusInputMode } from '../../types/finance'
 
 const viewOptions: Array<{ value: PayoffView; label: string }> = [
   { value: 'budget', label: 'Budget payoff' },
   { value: 'manual', label: 'Manual payoff' },
 ]
 
+const surplusModeOptions: Array<{ value: SurplusInputMode; label: string }> = [
+  { value: 'amount', label: '$ Amount' },
+  { value: 'percent', label: '% Percent' },
+]
+
 export function MortgageCalculator() {
   const { data, setMortgageCalculator } = useFinance()
   const budget = useMonthlyBudget()
-  const { inputs, view, budgetExtraPrincipal } = data.calculators.mortgage
+  const { inputs, view, budgetExtraPrincipal, budgetExtraPrincipalMode } = data.calculators.mortgage
   const baseline = useMemo(() => calculateMortgage({ ...inputs, extraPrincipal: 0 }), [inputs])
   const manualResult = useMemo(() => calculateMortgage(inputs), [inputs])
 
   const suggestedExtra = Math.max(0, budget.remainingIncome - baseline.totalMonthlyPayment)
-  const effectiveBudgetExtra = budgetExtraPrincipal ?? suggestedExtra
+  const effectiveBudgetExtra = resolveBudgetExtraPrincipal(
+    suggestedExtra,
+    budgetExtraPrincipal,
+    budgetExtraPrincipalMode,
+  )
   const budgetResult = useMemo(
     () => calculateMortgage({ ...inputs, extraPrincipal: effectiveBudgetExtra }),
     [inputs, effectiveBudgetExtra],
@@ -33,6 +47,31 @@ export function MortgageCalculator() {
 
   const setInput = <K extends keyof MortgageInputs,>(key: K, value: MortgageInputs[K]) =>
     setMortgageCalculator({ inputs: { ...inputs, [key]: value } })
+
+  const setSurplusMode = (nextMode: SurplusInputMode) => {
+    if (budgetExtraPrincipal === null) {
+      setMortgageCalculator({ budgetExtraPrincipalMode: nextMode })
+      return
+    }
+
+    const converted =
+      nextMode === 'percent'
+        ? suggestedExtra > 0
+          ? Math.min(
+              100,
+              Math.max(0, roundCurrency((effectiveBudgetExtra / suggestedExtra) * 100)),
+            )
+          : 100
+        : roundCurrency(effectiveBudgetExtra)
+    setMortgageCalculator({ budgetExtraPrincipalMode: nextMode, budgetExtraPrincipal: converted })
+  }
+
+  const surplusFieldValue =
+    budgetExtraPrincipalMode === 'percent' ? budgetExtraPrincipal ?? 100 : effectiveBudgetExtra
+  const surplusHint =
+    budgetExtraPrincipalMode === 'percent'
+      ? `${formatCurrency(effectiveBudgetExtra)} of ${formatCurrency(suggestedExtra)} suggested surplus.`
+      : `Suggested after all mortgage costs: ${formatCurrency(suggestedExtra)}.`
 
   return (
     <div className="page-stack">
@@ -75,13 +114,28 @@ export function MortgageCalculator() {
         <h3 className="section-subtitle">Monthly additional costs</h3>
         <div className="form-grid">
           {view === 'budget' ? (
-            <NumberField
-              label="Monthly surplus applied"
-              prefix="$"
-              value={effectiveBudgetExtra}
-              onChange={(value) => setMortgageCalculator({ budgetExtraPrincipal: value })}
-              hint={`Suggested after all mortgage costs: ${formatCurrency(suggestedExtra)}.`}
-            />
+            <>
+              <div className="field surplus-mode-field">
+                <span>Surplus input</span>
+                <ViewToggle
+                  label="Surplus input mode"
+                  value={budgetExtraPrincipalMode}
+                  options={surplusModeOptions}
+                  onChange={setSurplusMode}
+                />
+              </div>
+              <NumberField
+                label="Monthly surplus applied"
+                prefix={budgetExtraPrincipalMode === 'amount' ? '$' : undefined}
+                suffix={budgetExtraPrincipalMode === 'percent' ? '%' : undefined}
+                step={budgetExtraPrincipalMode === 'percent' ? 1 : 0.01}
+                min={budgetExtraPrincipalMode === 'percent' ? 0 : undefined}
+                max={budgetExtraPrincipalMode === 'percent' ? 100 : undefined}
+                value={surplusFieldValue}
+                onChange={(value) => setMortgageCalculator({ budgetExtraPrincipal: value })}
+                hint={surplusHint}
+              />
+            </>
           ) : (
             <NumberField
               label="Extra principal / month"
@@ -161,6 +215,7 @@ export function MortgageCalculator() {
             <div>
               <span>Surplus to principal</span>
               <strong>{formatCurrency(effectiveBudgetExtra)}</strong>
+              <SurplusMeter applied={effectiveBudgetExtra} suggested={suggestedExtra} />
             </div>
           </div>
         ) : null}
@@ -199,7 +254,12 @@ export function MortgageCalculator() {
             <h2>Payoff projection</h2>
           </div>
         </div>
-        <PayoffTimeline baseline={baseline.schedule} accelerated={activeResult.schedule} />
+        <PayoffTimeline
+          baseline={baseline.schedule}
+          accelerated={activeResult.schedule}
+          acceleratedLabel={view === 'budget' ? 'Budget payoff' : 'Manual payoff'}
+          monthsEarlier={monthsEarlier}
+        />
       </section>
 
       <section className="panel">

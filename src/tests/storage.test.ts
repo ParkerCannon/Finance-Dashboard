@@ -22,8 +22,10 @@ describe('stored calculator settings', () => {
     expect(data.version).toBe(DATA_VERSION)
     expect(data.calculators.loan.view).toBe('budget')
     expect(data.calculators.loan.budgetExtraPrincipal).toBeNull()
+    expect(data.calculators.loan.budgetExtraPrincipalMode).toBe('amount')
     expect(data.calculators.loan.inputs.principal).toBe(10000)
     expect(data.calculators.mortgage.view).toBe('budget')
+    expect(data.calculators.mortgage.budgetExtraPrincipalMode).toBe('amount')
     expect(data.calculators.savingsGoal.useRemainingIncome).toBe(true)
     expect(data.calculators.savingsGoal.monthlyContribution).toBe(0)
   })
@@ -32,7 +34,10 @@ describe('stored calculator settings', () => {
     const original = createDefaultData()
     original.calculators.loan.view = 'manual'
     original.calculators.loan.budgetExtraPrincipal = 123.45
+    original.calculators.loan.budgetExtraPrincipalMode = 'percent'
     original.calculators.mortgage.view = 'manual'
+    original.calculators.mortgage.budgetExtraPrincipal = 40
+    original.calculators.mortgage.budgetExtraPrincipalMode = 'percent'
     original.calculators.savingsGoal = {
       goalName: 'Vacation',
       targetAmount: 8000,
@@ -47,7 +52,10 @@ describe('stored calculator settings', () => {
 
     expect(data.calculators.loan.view).toBe('manual')
     expect(data.calculators.loan.budgetExtraPrincipal).toBe(123.45)
+    expect(data.calculators.loan.budgetExtraPrincipalMode).toBe('percent')
     expect(data.calculators.mortgage.view).toBe('manual')
+    expect(data.calculators.mortgage.budgetExtraPrincipal).toBe(40)
+    expect(data.calculators.mortgage.budgetExtraPrincipalMode).toBe('percent')
     expect(data.calculators.savingsGoal).toEqual(original.calculators.savingsGoal)
   })
 

@@ -19,6 +19,7 @@ import type {
   SavingsGoalInputs,
   SavingsGoalResult,
   SavingsMilestone,
+  SurplusInputMode,
 } from '../types/finance'
 
 export const FREQUENCY_LABELS: Record<ExpenseFrequency, string> = {
@@ -53,6 +54,20 @@ export function asNumber(value: number): number {
 
 export function clampNonNegative(value: number): number {
   return Math.max(0, asNumber(value))
+}
+
+export function resolveBudgetExtraPrincipal(
+  suggested: number,
+  override: number | null,
+  mode: SurplusInputMode,
+): number {
+  const base = clampNonNegative(suggested)
+  if (override === null) return base
+  if (mode === 'percent') {
+    const percent = Math.min(100, clampNonNegative(override))
+    return base * (percent / 100)
+  }
+  return clampNonNegative(override)
 }
 
 export function roundCurrency(value: number): number {

@@ -8,6 +8,7 @@ import type {
   FinanceData,
   FixedEmergencyExpense,
   PayoffView,
+  SurplusInputMode,
 } from '../types/finance'
 import { id } from './formatters'
 
@@ -80,6 +81,7 @@ export function createDefaultData(): FinanceData {
           startDate: todayInputValue(),
         },
         budgetExtraPrincipal: null,
+        budgetExtraPrincipalMode: 'amount',
       },
       mortgage: {
         view: 'budget',
@@ -95,6 +97,7 @@ export function createDefaultData(): FinanceData {
           pmi: 0,
         },
         budgetExtraPrincipal: null,
+        budgetExtraPrincipalMode: 'amount',
       },
       compoundInterest: {
         initialDeposit: 1000,
@@ -152,6 +155,10 @@ function payoffViewOr(value: unknown): PayoffView {
   return value === 'manual' ? 'manual' : 'budget'
 }
 
+function surplusInputModeOr(value: unknown): SurplusInputMode {
+  return value === 'percent' ? 'percent' : 'amount'
+}
+
 function compoundingOr(value: unknown): CompoundingFrequency {
   const allowed: CompoundingFrequency[] = ['annually', 'semiannually', 'quarterly', 'monthly']
   return allowed.includes(value as CompoundingFrequency) ? (value as CompoundingFrequency) : 'monthly'
@@ -181,6 +188,7 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
         startDate: stringOr(loan?.inputs?.startDate, defaults.loan.inputs.startDate),
       },
       budgetExtraPrincipal: loan ? numberOrNull(loan.budgetExtraPrincipal) : null,
+      budgetExtraPrincipalMode: surplusInputModeOr(loan?.budgetExtraPrincipalMode),
     },
     mortgage: {
       view: payoffViewOr(mortgage?.view),
@@ -196,6 +204,7 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
         pmi: numberOrZero(mortgage?.inputs?.pmi),
       },
       budgetExtraPrincipal: mortgage ? numberOrNull(mortgage.budgetExtraPrincipal) : null,
+      budgetExtraPrincipalMode: surplusInputModeOr(mortgage?.budgetExtraPrincipalMode),
     },
     compoundInterest: {
       initialDeposit: numberOrZero(compound?.initialDeposit),

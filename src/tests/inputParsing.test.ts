@@ -4,6 +4,7 @@ import {
   normalizeNumericInput,
   parseDateInput,
   parseNumericInput,
+  stripTypedAffixes,
 } from '../lib/inputParsing'
 
 describe('numeric input parsing', () => {
@@ -36,6 +37,14 @@ describe('numeric input parsing', () => {
     expect(formatNumericValue(0)).toBe('0')
     expect(formatNumericValue(12.5)).toBe('12.5')
     expect(formatNumericValue(1199.1)).toBe('1199.1')
+  })
+
+  it('strips typed prefix and suffix symbols from plain values', () => {
+    expect(stripTypedAffixes('$1,200.50', '$')).toBe('1,200.50')
+    expect(stripTypedAffixes('50%', undefined, '%')).toBe('50')
+    expect(stripTypedAffixes(' $50 ', '$')).toBe('50')
+    expect(stripTypedAffixes('12%+5%', undefined, '%')).toBe('12%+5%')
+    expect(stripTypedAffixes('abc%', undefined, '%')).toBe('abc%')
   })
 })
 

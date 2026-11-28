@@ -13,6 +13,22 @@ export function parseNumericInput(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+export function stripTypedAffixes(raw: string, prefix?: string, suffix?: string): string {
+  let value = raw.trim()
+
+  if (prefix && value.startsWith(prefix)) {
+    const withoutPrefix = value.slice(prefix.length).trim()
+    if (parseNumericInput(withoutPrefix) !== null) value = withoutPrefix
+  }
+
+  if (suffix && value.endsWith(suffix)) {
+    const withoutSuffix = value.slice(0, -suffix.length).trim()
+    if (parseNumericInput(withoutSuffix) !== null) value = withoutSuffix
+  }
+
+  return value
+}
+
 export function formatNumericValue(value: number): string {
   if (!Number.isFinite(value)) return '0'
   return String(Number(value.toFixed(6)))

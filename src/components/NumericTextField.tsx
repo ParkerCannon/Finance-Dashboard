@@ -1,5 +1,10 @@
 import { useId, useState, type KeyboardEvent } from 'react'
-import { formatNumericValue, normalizeNumericInput, parseNumericInput } from '../lib/inputParsing'
+import {
+  formatNumericValue,
+  normalizeNumericInput,
+  parseNumericInput,
+  stripTypedAffixes,
+} from '../lib/inputParsing'
 import {
   evaluateMathExpression,
   looksLikeMathExpression,
@@ -42,16 +47,17 @@ export function NumericTextField({
 
   const handleChange = (next: string) => {
     setDraft(next)
-    if (next.trim() === '') {
+    const cleaned = stripTypedAffixes(next, prefix, suffix)
+    if (cleaned === '') {
       onChange(0)
       return
     }
-    const parsed = parseNumericInput(next)
-    if (parsed !== null) onChange(parsed)
+    const parsed = parseNumericInput(cleaned)
+    if (parsed !== null) onChange(clampValue(parsed))
   }
 
   const handleBlur = () => {
-    const normalized = normalizeNumericInput(draft, { min, max })
+    const normalized = normalizeNumericInput(stripTypedAffixes(draft, prefix, suffix), { min, max })
     setDraft(formatNumericValue(normalized))
     onChange(normalized)
     setFocused(false)
@@ -65,9 +71,18 @@ export function NumericTextField({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return
-    const result = evaluateMathExpression(draft)
+    const cleaned = stripTypedAffixes(draft, prefix, suffix)
+    const result = evaluateMathExpression(cleaned)
     if (result === null) {
-      if (looksLikeMathExpression(draft)) event.preventDefault()
+      const plainValue = parseNumericInput(cleaned)
+      if (plainValue === null) {
+        if (looksLikeMathExpression(cleaned)) event.preventDefault()
+        return
+      }
+      event.preventDefault()
+      const clamped = clampValue(plainValue)
+      setDraft(formatNumericValue(clamped))
+      onChange(clamped)
       return
     }
 
