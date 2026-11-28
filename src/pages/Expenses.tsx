@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { CategoryPieChart, type CategorySpendSlice } from '../components/CategoryPieChart'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Modal } from '../components/Modal'
 import { useFinance } from '../hooks/useFinance'
@@ -62,6 +63,7 @@ export function Expenses() {
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null)
   const [pendingCategoryDelete, setPendingCategoryDelete] = useState<Category | null>(null)
   const [pendingExpenseDelete, setPendingExpenseDelete] = useState<Expense | null>(null)
+  const [activeSpendCategoryId, setActiveSpendCategoryId] = useState<string | null>(null)
   const [deleteMode, setDeleteMode] = useState<'delete-expenses' | 'reassign'>('reassign')
   const [reassignToId, setReassignToId] = useState('')
 
@@ -88,6 +90,25 @@ export function Expenses() {
     }
     return totals
   }, [data.expenses])
+
+  const spendingOverview = useMemo(() => {
+    const baseSlices: CategorySpendSlice[] = sortedCategories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      color: category.color,
+      monthlyTotal: monthlyByCategory.get(category.id) ?? 0,
+      percentage: 0,
+    }))
+    const totalMonthly = baseSlices.reduce((sum, slice) => sum + slice.monthlyTotal, 0)
+
+    return {
+      totalMonthly,
+      slices: baseSlices.map((slice) => ({
+        ...slice,
+        percentage: totalMonthly > 0 ? (slice.monthlyTotal / totalMonthly) * 100 : 0,
+      })),
+    }
+  }, [sortedCategories, monthlyByCategory])
 
   const openCategoryForm = (category?: Category) => {
     setEditingCategoryId(category?.id ?? null)
@@ -179,6 +200,33 @@ export function Expenses() {
 
   return (
     <div className="page-stack">
+      <section className="panel spending-overview-panel">
+        <div className="panel-header">
+          <div>
+            <span className="eyebrow">Spending overview</span>
+            <h2>Monthly spend by category</h2>
+            <p className="panel-subtitle">
+              Percentages use monthly-normalized amounts. Hover a slice, legend item, or category card to inspect it.
+            </p>
+          </div>
+        </div>
+
+        {spendingOverview.slices.length === 0 ? (
+          <p className="empty-state">No categories yet. Add one to see your spending breakdown.</p>
+        ) : spendingOverview.totalMonthly <= 0 ? (
+          <p className="empty-state">
+            Add expenses with a monthly-equivalent amount to see your spending breakdown.
+          </p>
+        ) : (
+          <CategoryPieChart
+            slices={spendingOverview.slices}
+            totalMonthly={spendingOverview.totalMonthly}
+            activeCategoryId={activeSpendCategoryId}
+            onActiveCategoryChange={setActiveSpendCategoryId}
+          />
+        )}
+      </section>
+
       <section className="panel">
         <div className="panel-header">
           <div>
@@ -198,7 +246,14 @@ export function Expenses() {
             {sortedCategories.map((category, index) => {
               const expenses = expensesByCategory.get(category.id) ?? []
               return (
-                <article className="category-card expense-category-card" key={category.id}>
+                <article
+                  className={`category-card expense-category-card${
+                    activeSpendCategoryId === category.id ? ' chart-active' : ''
+                  }`}
+                  key={category.id}
+                  onMouseEnter={() => setActiveSpendCategoryId(category.id)}
+                  onMouseLeave={() => setActiveSpendCategoryId(null)}
+                >
                   <div className="category-card-head">
                     <span className="color-dot" style={{ backgroundColor: category.color }} />
                     <div>
