@@ -1,10 +1,12 @@
 import { useMemo } from 'react'
 import { AmortizationTable } from '../../components/AmortizationTable'
+import { BudgetAllocationSummary } from '../../components/BudgetAllocationSummary'
 import { NumberField } from '../../components/NumberField'
 import { PayoffTimeline } from '../../components/PayoffTimeline'
 import { ResultTile } from '../../components/ResultTile'
 import { SurplusMeter } from '../../components/SurplusMeter'
 import { ViewToggle } from '../../components/ViewToggle'
+import { useBudgetAllocation } from '../../hooks/useBudgetAllocation'
 import { useFinance } from '../../hooks/useFinance'
 import { useMonthlyBudget } from '../../hooks/useMonthlyBudget'
 import {
@@ -29,18 +31,21 @@ const surplusModeOptions: Array<{ value: SurplusInputMode; label: string }> = [
 export function MortgageCalculator() {
   const { data, setMortgageCalculator } = useFinance()
   const budget = useMonthlyBudget()
+  const allocation = useBudgetAllocation()
+  const mortgageAllocation = allocation.byId.mortgage
   const { inputs, view, budgetExtraPrincipal, budgetExtraPrincipalMode } = data.calculators.mortgage
   const baseline = useMemo(() => calculateMortgage({ ...inputs, extraPrincipal: 0 }), [inputs])
   const manualResult = useMemo(() => calculateMortgage(inputs), [inputs])
 
   const surplusBase = budget.remainingIncome
   const suggestedExtra = Math.max(0, surplusBase - baseline.totalMonthlyPayment)
-  const effectiveBudgetExtra = resolveBudgetExtraPrincipal(
+  const requestedBudgetExtra = resolveBudgetExtraPrincipal(
     suggestedExtra,
     surplusBase,
     budgetExtraPrincipal,
     budgetExtraPrincipalMode,
   )
+  const effectiveBudgetExtra = mortgageAllocation?.effective ?? 0
   const budgetResult = useMemo(
     () => calculateMortgage({ ...inputs, extraPrincipal: effectiveBudgetExtra }),
     [inputs, effectiveBudgetExtra],
@@ -57,23 +62,28 @@ export function MortgageCalculator() {
       return
     }
 
+    const requestAmount = mortgageAllocation?.requested ?? requestedBudgetExtra
     const converted =
       nextMode === 'percent'
-        ? surplusPercentFromAmount(surplusBase, effectiveBudgetExtra)
-        : roundCurrency(effectiveBudgetExtra)
+        ? surplusPercentFromAmount(surplusBase, requestAmount)
+        : roundCurrency(requestAmount)
     setMortgageCalculator({ budgetExtraPrincipalMode: nextMode, budgetExtraPrincipal: converted })
   }
 
   const surplusFieldValue =
     budgetExtraPrincipalMode === 'percent'
-      ? budgetExtraPrincipal ?? surplusPercentFromAmount(surplusBase, suggestedExtra)
-      : effectiveBudgetExtra
-  const surplusHint =
-    budgetExtraPrincipalMode === 'percent'
-      ? budgetExtraPrincipal === null
-        ? `Using suggested surplus: ${formatCurrency(suggestedExtra)} of ${formatCurrency(surplusBase)} remaining income.`
-        : `${formatCurrency(effectiveBudgetExtra)} of ${formatCurrency(surplusBase)} remaining income.`
+      ? budgetExtraPrincipal ?? surplusPercentFromAmount(surplusBase, requestedBudgetExtra)
+      : requestedBudgetExtra
+  const allocationHint =
+    allocation.enabled && mortgageAllocation
+      ? mortgageAllocation.clamped
+        ? `Requested ${formatCurrency(mortgageAllocation.requested)}; ${formatCurrency(mortgageAllocation.effective)} allocated from shared Remaining income.`
+        : `${formatCurrency(mortgageAllocation.effective)} of ${formatCurrency(surplusBase)} Remaining income.`
       : `Suggested after all mortgage costs: ${formatCurrency(suggestedExtra)}.`
+  const surplusHint =
+    budgetExtraPrincipalMode === 'percent' && budgetExtraPrincipal === null
+      ? `Using suggested surplus: ${formatCurrency(suggestedExtra)}. ${allocationHint}`
+      : allocationHint
 
   return (
     <div className="page-stack">
@@ -136,6 +146,12 @@ export function MortgageCalculator() {
                 onChange={(value) => setMortgageCalculator({ budgetExtraPrincipal: value })}
                 hint={surplusHint}
               />
+              {allocation.enabled && mortgageAllocation?.clamped ? (
+                <p className="inline-warning field-warning">
+                  Limited by other allocations. Lower another contribution to free up{' '}
+                  {formatCurrency(mortgageAllocation.requested - mortgageAllocation.effective)}.
+                </p>
+              ) : null}
             </>
           ) : (
             <NumberField
@@ -196,29 +212,36 @@ export function MortgageCalculator() {
           />
         </div>
         {view === 'budget' ? (
-          <div className="budget-strip">
-            <div>
-              <span>Monthly income</span>
-              <strong>{formatCurrency(budget.monthlyIncome)}</strong>
+          <>
+            <BudgetAllocationSummary allocation={allocation} />
+            <div className="budget-strip">
+              <div>
+                <span>Monthly income</span>
+                <strong>{formatCurrency(budget.monthlyIncome)}</strong>
+              </div>
+              <div>
+                <span>Monthly expenses</span>
+                <strong>{formatCurrency(budget.monthlyExpenses)}</strong>
+              </div>
+              <div>
+                <span>Remaining income</span>
+                <strong>{formatCurrency(budget.remainingIncome)}</strong>
+              </div>
+              <div>
+                <span>Mortgage costs</span>
+                <strong>{formatCurrency(baseline.totalMonthlyPayment)}</strong>
+              </div>
+              <div>
+                <span>Surplus to principal</span>
+                <strong>{formatCurrency(effectiveBudgetExtra)}</strong>
+                <SurplusMeter
+                  applied={effectiveBudgetExtra}
+                  base={surplusBase}
+                  label="applied to mortgage principal"
+                />
+              </div>
             </div>
-            <div>
-              <span>Monthly expenses</span>
-              <strong>{formatCurrency(budget.monthlyExpenses)}</strong>
-            </div>
-            <div>
-              <span>Remaining income</span>
-              <strong>{formatCurrency(budget.remainingIncome)}</strong>
-            </div>
-            <div>
-              <span>Mortgage costs</span>
-              <strong>{formatCurrency(baseline.totalMonthlyPayment)}</strong>
-            </div>
-            <div>
-              <span>Surplus to principal</span>
-              <strong>{formatCurrency(effectiveBudgetExtra)}</strong>
-              <SurplusMeter applied={effectiveBudgetExtra} base={surplusBase} />
-            </div>
-          </div>
+          </>
         ) : null}
         <div className="result-grid">
           <ResultTile

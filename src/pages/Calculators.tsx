@@ -1,4 +1,7 @@
 import { Link } from 'react-router-dom'
+import { BudgetAllocationSummary } from '../components/BudgetAllocationSummary'
+import { useBudgetAllocation } from '../hooks/useBudgetAllocation'
+import { useFinance } from '../hooks/useFinance'
 
 const calculators = [
   {
@@ -17,7 +20,7 @@ const calculators = [
     to: '/calculators/discretionary-savings',
     icon: '◎',
     title: 'Discretionary savings',
-    description: 'Turn remaining monthly income into a dated goal with milestones and projections.',
+    description: 'Turn remaining monthly income into dated goals with milestones and projections.',
   },
   {
     to: '/calculators/compound-interest',
@@ -34,8 +37,36 @@ const calculators = [
 ]
 
 export function Calculators() {
+  const { data, setBudgetConstraints } = useFinance()
+  const allocation = useBudgetAllocation()
+
   return (
     <div className="page-stack">
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <span className="eyebrow">Shared budget</span>
+            <h2>Remaining income allocation</h2>
+          </div>
+        </div>
+        <label className="checkbox-field">
+          <input
+            type="checkbox"
+            checked={data.calculators.budgetConstraints.enabled}
+            onChange={(event) => setBudgetConstraints({ enabled: event.target.checked })}
+          />
+          <span>
+            Constrain payoff and savings contributions to Remaining income
+            <small>
+              When enabled, loan surplus, mortgage surplus, and every savings goal share the
+              Remaining income from the Expenses pie chart. Requests are capped fairly instead of
+              overwriting each other.
+            </small>
+          </span>
+        </label>
+        <BudgetAllocationSummary allocation={allocation} />
+      </section>
+
       <section className="panel">
         <div className="panel-header">
           <div>

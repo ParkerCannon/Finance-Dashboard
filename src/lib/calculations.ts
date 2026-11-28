@@ -1,5 +1,8 @@
 import type {
   AmortizationRow,
+  BudgetAllocation,
+  BudgetAllocationRequest,
+  BudgetAllocationSummary,
   CategoryBreakdown,
   CompoundingFrequency,
   CompoundInterestInputs,
@@ -83,6 +86,129 @@ export function resolveMonthlyContribution(
   return inputs.useRemainingIncome
     ? clampNonNegative(remainingIncome)
     : clampNonNegative(inputs.monthlyContribution)
+}
+
+export function savingsAllocationId(goalId: string): string {
+  return `savings:${goalId}`
+}
+
+export function resolveBudgetAllocations(
+  requests: BudgetAllocationRequest[],
+  remainingIncome: number,
+  enabled: boolean,
+): BudgetAllocationSummary {
+  const pool = clampNonNegative(remainingIncome)
+  const cleanRequests = requests.map((request) => ({
+    ...request,
+    requested: clampNonNegative(request.requested),
+  }))
+  const totalRequested = cleanRequests.reduce((total, request) => total + request.requested, 0)
+
+  let allocations: BudgetAllocation[]
+  if (!enabled || totalRequested <= pool) {
+    allocations = cleanRequests.map((request) => ({
+      ...request,
+      effective: request.requested,
+      clamped: false,
+    }))
+  } else {
+    const ordered = [...cleanRequests].sort((a, b) => a.requested - b.requested)
+    const effectiveById = new Map<string, number>()
+    let available = pool
+    let remainingCount = ordered.length
+
+    for (let index = 0; index < ordered.length; index += 1) {
+      const share = remainingCount > 0 ? available / remainingCount : 0
+      if (ordered[index].requested <= share + 0.000001) {
+        effectiveById.set(ordered[index].id, ordered[index].requested)
+        available -= ordered[index].requested
+        remainingCount -= 1
+        continue
+      }
+
+      for (let rest = index; rest < ordered.length; rest += 1) {
+        effectiveById.set(ordered[rest].id, share)
+      }
+      break
+    }
+
+    allocations = cleanRequests.map((request) => {
+      const effective = effectiveById.get(request.id) ?? 0
+      return {
+        ...request,
+        effective,
+        clamped: effective < request.requested - 0.005,
+      }
+    })
+  }
+
+  const totalAllocated = allocations.reduce((total, allocation) => total + allocation.effective, 0)
+  const byId = allocations.reduce<Record<string, BudgetAllocation>>((result, allocation) => {
+    result[allocation.id] = allocation
+    return result
+  }, {})
+
+  return {
+    enabled,
+    remainingIncome: pool,
+    totalRequested,
+    totalAllocated,
+    available: Math.max(0, pool - totalAllocated),
+    overAllocated: enabled ? Math.max(0, totalRequested - pool) : 0,
+    allocations,
+    byId,
+  }
+}
+
+export function buildBudgetAllocationRequests(
+  data: FinanceData,
+  budget: MonthlyBudgetSummary,
+): BudgetAllocationRequest[] {
+  const requests: BudgetAllocationRequest[] = []
+  const remainingIncome = clampNonNegative(budget.remainingIncome)
+
+  if (data.calculators.loan.view === 'budget') {
+    const loan = data.calculators.loan
+    const baseline = calculateLoan({ ...loan.inputs, extraPrincipal: 0 })
+    const suggested = Math.max(0, remainingIncome - baseline.monthlyPayment)
+    requests.push({
+      id: 'loan',
+      label: 'Loan extra principal',
+      requested: resolveBudgetExtraPrincipal(
+        suggested,
+        remainingIncome,
+        loan.budgetExtraPrincipal,
+        loan.budgetExtraPrincipalMode,
+      ),
+    })
+  }
+
+  if (data.calculators.mortgage.view === 'budget') {
+    const mortgage = data.calculators.mortgage
+    const baseline = calculateMortgage({ ...mortgage.inputs, extraPrincipal: 0 })
+    const suggested = Math.max(0, remainingIncome - baseline.totalMonthlyPayment)
+    requests.push({
+      id: 'mortgage',
+      label: 'Mortgage extra principal',
+      requested: resolveBudgetExtraPrincipal(
+        suggested,
+        remainingIncome,
+        mortgage.budgetExtraPrincipal,
+        mortgage.budgetExtraPrincipalMode,
+      ),
+    })
+  }
+
+  const goals = [...data.calculators.savingsGoals].sort((a, b) => a.sortOrder - b.sortOrder)
+  for (const goal of goals) {
+    requests.push({
+      id: savingsAllocationId(goal.id),
+      label: `${goal.goalName || 'Savings goal'} contribution`,
+      requested: resolveMonthlyContribution(goal, remainingIncome),
+    })
+  }
+
+  return requests
 }
 
 export function surplusPercentFromAmount(suggested: number, amount: number): number {

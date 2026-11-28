@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildBudgetAllocationRequests,
   calculateCompoundInterest,
   calculateEmergencyFund,
   calculateHourlyIncome,
@@ -8,12 +9,18 @@ import {
   calculateMortgage,
   calculateSavingsGoal,
   normalizeToMonthly,
+  resolveBudgetAllocations,
   resolveBudgetExtraPrincipal,
   resolveMonthlyContribution,
+  savingsAllocationId,
   surplusPercentFromAmount,
 } from '../lib/calculations'
 import { createDefaultData } from '../lib/storage'
-import type { FinanceData, SavingsGoalInputs } from '../types/finance'
+import type {
+  BudgetAllocationRequest,
+  FinanceData,
+  SavingsGoalInputs,
+} from '../types/finance'
 
 function budgetData(monthlyIncome: number, monthlyExpenses: number): FinanceData {
   const base = createDefaultData()
@@ -643,5 +650,90 @@ describe('discretionary savings calculator', () => {
     expect(quarter.monthsToGoal).toBe(20)
     expect(half.monthsToGoal).toBe(10)
     expect(half.yearly[half.yearly.length - 1].year).toBeCloseTo(10 / 12, 6)
+  })
+})
+
+describe('shared remaining income allocation', () => {
+  function request(id: string, requested: number): BudgetAllocationRequest {
+    return { id, label: id, requested }
+  }
+
+  it('passes through requests that fit inside Remaining income', () => {
+    const result = resolveBudgetAllocations([request('loan', 300), request('goal', 200)], 1000, true)
+
+    expect(result.totalRequested).toBe(500)
+    expect(result.totalAllocated).toBe(500)
+    expect(result.available).toBe(500)
+    expect(result.overAllocated).toBe(0)
+    expect(result.allocations.every((allocation) => !allocation.clamped)).toBe(true)
+  })
+
+  it('water-fills over-allocated requests without depending on input order', () => {
+    const forward = resolveBudgetAllocations([request('a', 600), request('b', 600)], 1000, true)
+    const reverse = resolveBudgetAllocations([request('b', 600), request('a', 600)], 1000, true)
+
+    expect(forward.byId.a.effective).toBeCloseTo(500, 6)
+    expect(forward.byId.b.effective).toBeCloseTo(500, 6)
+    expect(reverse.byId.a.effective).toBeCloseTo(500, 6)
+    expect(reverse.byId.b.effective).toBeCloseTo(500, 6)
+    expect(forward.overAllocated).toBeCloseTo(200, 6)
+
+    const withSmallGoal = resolveBudgetAllocations(
+      [request('small', 100), request('a', 600), request('b', 600)],
+      1000,
+      true,
+    )
+    expect(withSmallGoal.byId.small.effective).toBeCloseTo(100, 6)
+    expect(withSmallGoal.byId.a.effective).toBeCloseTo(450, 6)
+    expect(withSmallGoal.byId.b.effective).toBeCloseTo(450, 6)
+  })
+
+  it('leaves requests untouched when the shared constraint is disabled', () => {
+    const result = resolveBudgetAllocations([request('loan', 600), request('goal', 600)], 1000, false)
+
+    expect(result.enabled).toBe(false)
+    expect(result.byId.loan.effective).toBe(600)
+    expect(result.byId.goal.effective).toBe(600)
+    expect(result.overAllocated).toBe(0)
+    expect(result.allocations.every((allocation) => !allocation.clamped)).toBe(true)
+  })
+
+  it('treats contribution percentages as a share of total Remaining income', () => {
+    const data = budgetData(1000, 0)
+    data.calculators.loan.view = 'manual'
+    data.calculators.mortgage.view = 'manual'
+    data.calculators.savingsGoals = [
+      {
+        ...savingsInputs({ contributionMode: 'percent', monthlyContributionPercent: 25 }),
+        id: 'goal-quarter',
+        sortOrder: 0,
+      },
+    ]
+
+    const requests = buildBudgetAllocationRequests(data, calculateMonthlyBudget(data))
+
+    expect(requests).toHaveLength(1)
+    expect(requests[0].id).toBe(savingsAllocationId('goal-quarter'))
+    expect(requests[0].requested).toBeCloseTo(250, 6)
+  })
+
+  it('builds requests only from active budget payoff fields and savings goals', () => {
+    const data = budgetData(1000, 0)
+    data.calculators.loan.view = 'budget'
+    data.calculators.loan.budgetExtraPrincipal = 200
+    data.calculators.loan.budgetExtraPrincipalMode = 'amount'
+    data.calculators.mortgage.view = 'manual'
+    data.calculators.savingsGoals = [
+      {
+        ...savingsInputs({ contributionMode: 'percent', monthlyContributionPercent: 25 }),
+        id: 'goal-quarter',
+        sortOrder: 0,
+      },
+    ]
+
+    const requests = buildBudgetAllocationRequests(data, calculateMonthlyBudget(data))
+
+    expect(requests.map((item) => item.id)).toEqual(['loan', savingsAllocationId('goal-quarter')])
+    expect(requests.map((item) => item.requested)).toEqual([200, 250])
   })
 })

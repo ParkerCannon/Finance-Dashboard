@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 import type {
+  BudgetConstraintsSettings,
   Category,
   CompoundInterestInputs,
   EmergencyFundSettings,
@@ -36,7 +37,11 @@ export interface FinanceContextValue {
   setMortgageCalculator: (value: Partial<FinanceData['calculators']['mortgage']>) => void
   setCompoundInterestInputs: (value: Partial<CompoundInterestInputs>) => void
   setHourlyIncomeInputs: (value: Partial<HourlyIncomeInputs>) => void
-  setSavingsGoalInputs: (value: Partial<SavingsGoalInputs>) => void
+  setBudgetConstraints: (value: Partial<BudgetConstraintsSettings>) => void
+  updateSavingsGoal: (id: string, value: Partial<SavingsGoalInputs>) => void
+  addSavingsGoal: () => void
+  deleteSavingsGoal: (id: string) => void
+  moveSavingsGoal: (id: string, direction: -1 | 1) => void
 }
 
 export const FinanceContext = createContext<FinanceContextValue | null>(null)

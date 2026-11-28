@@ -58,7 +58,34 @@ export interface MonthlyBudgetSummary {
   discretionaryIncome: number
 }
 
+export interface BudgetConstraintsSettings {
+  enabled: boolean
+}
+
+export interface BudgetAllocationRequest {
+  id: string
+  label: string
+  requested: number
+}
+
+export interface BudgetAllocation extends BudgetAllocationRequest {
+  effective: number
+  clamped: boolean
+}
+
+export interface BudgetAllocationSummary {
+  enabled: boolean
+  remainingIncome: number
+  totalRequested: number
+  totalAllocated: number
+  available: number
+  overAllocated: number
+  allocations: BudgetAllocation[]
+  byId: Record<string, BudgetAllocation>
+}
+
 export interface CalculatorSettings {
+  budgetConstraints: BudgetConstraintsSettings
   loan: {
     view: PayoffView
     inputs: LoanInputs
@@ -73,7 +100,7 @@ export interface CalculatorSettings {
   }
   compoundInterest: CompoundInterestInputs
   hourlyIncome: HourlyIncomeInputs
-  savingsGoal: SavingsGoalInputs
+  savingsGoals: SavingsGoal[]
 }
 
 export interface FinanceData {
@@ -173,6 +200,11 @@ export interface SavingsGoalInputs {
   useRemainingIncome: boolean
   annualReturn: number
   targetDate: string
+}
+
+export interface SavingsGoal extends SavingsGoalInputs {
+  id: string
+  sortOrder: number
 }
 
 export interface SavingsMonthRow {

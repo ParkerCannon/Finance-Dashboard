@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, type ReactNode } from 'react'
 import type {
+  BudgetConstraintsSettings,
   Category,
   CompoundInterestInputs,
   EmergencyFundSettings,
@@ -8,10 +9,17 @@ import type {
   FixedEmergencyExpense,
   HourlyIncomeInputs,
   IncomeData,
+  SavingsGoal,
   SavingsGoalInputs,
 } from '../types/finance'
 import { id } from '../lib/formatters'
-import { clearStoredData, createDefaultData, loadData, saveData } from '../lib/storage'
+import {
+  clearStoredData,
+  createDefaultData,
+  createSavingsGoal,
+  loadData,
+  saveData,
+} from '../lib/storage'
 import { FinanceContext, type FinanceContextValue } from './financeContext'
 
 type Action =
@@ -39,7 +47,11 @@ type Action =
   | { type: 'set-mortgage-calculator'; value: Partial<FinanceData['calculators']['mortgage']> }
   | { type: 'set-compound-interest-inputs'; value: Partial<CompoundInterestInputs> }
   | { type: 'set-hourly-income-inputs'; value: Partial<HourlyIncomeInputs> }
-  | { type: 'set-savings-goal-inputs'; value: Partial<SavingsGoalInputs> }
+  | { type: 'set-budget-constraints'; value: Partial<BudgetConstraintsSettings> }
+  | { type: 'update-savings-goal'; id: string; value: Partial<SavingsGoalInputs> }
+  | { type: 'add-savings-goal'; value: SavingsGoal }
+  | { type: 'delete-savings-goal'; id: string }
+  | { type: 'move-savings-goal'; id: string; direction: -1 | 1 }
 
 function reducer(state: FinanceData, action: Action): FinanceData {
   switch (action.type) {
@@ -170,14 +182,61 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           hourlyIncome: { ...state.calculators.hourlyIncome, ...action.value },
         },
       }
-    case 'set-savings-goal-inputs':
+    case 'set-budget-constraints':
       return {
         ...state,
         calculators: {
           ...state.calculators,
-          savingsGoal: { ...state.calculators.savingsGoal, ...action.value },
+          budgetConstraints: {
+            ...state.calculators.budgetConstraints,
+            ...action.value,
+          },
         },
       }
+    case 'update-savings-goal':
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          savingsGoals: state.calculators.savingsGoals.map((goal) =>
+            goal.id === action.id ? { ...goal, ...action.value } : goal,
+          ),
+        },
+      }
+    case 'add-savings-goal':
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          savingsGoals: [...state.calculators.savingsGoals, action.value],
+        },
+      }
+    case 'delete-savings-goal':
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          savingsGoals: state.calculators.savingsGoals
+            .filter((goal) => goal.id !== action.id)
+            .map((goal, index) => ({ ...goal, sortOrder: index })),
+        },
+      }
+    case 'move-savings-goal': {
+      const sorted = [...state.calculators.savingsGoals].sort((a, b) => a.sortOrder - b.sortOrder)
+      const currentIndex = sorted.findIndex((goal) => goal.id === action.id)
+      const nextIndex = currentIndex + action.direction
+      if (currentIndex < 0 || nextIndex < 0 || nextIndex >= sorted.length) return state
+      const moved = sorted[currentIndex]
+      sorted[currentIndex] = sorted[nextIndex]
+      sorted[nextIndex] = moved
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          savingsGoals: sorted.map((goal, index) => ({ ...goal, sortOrder: index })),
+        },
+      }
+    }
     default:
       return state
   }
@@ -229,7 +288,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setCompoundInterestInputs: (value) =>
         dispatch({ type: 'set-compound-interest-inputs', value }),
       setHourlyIncomeInputs: (value) => dispatch({ type: 'set-hourly-income-inputs', value }),
-      setSavingsGoalInputs: (value) => dispatch({ type: 'set-savings-goal-inputs', value }),
+      setBudgetConstraints: (value) => dispatch({ type: 'set-budget-constraints', value }),
+      updateSavingsGoal: (goalId, value) =>
+        dispatch({ type: 'update-savings-goal', id: goalId, value }),
+      addSavingsGoal: () =>
+        dispatch({
+          type: 'add-savings-goal',
+          value: createSavingsGoal(data.calculators.savingsGoals.length),
+        }),
+      deleteSavingsGoal: (goalId) => dispatch({ type: 'delete-savings-goal', id: goalId }),
+      moveSavingsGoal: (goalId, direction) =>
+        dispatch({ type: 'move-savings-goal', id: goalId, direction }),
     }),
     [data],
   )

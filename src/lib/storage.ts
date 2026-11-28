@@ -8,12 +8,14 @@ import type {
   FinanceData,
   FixedEmergencyExpense,
   PayoffView,
+  SavingsGoal,
+  SavingsGoalInputs,
   SurplusInputMode,
 } from '../types/finance'
 import { id } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
-export const DATA_VERSION = 2
+export const DATA_VERSION = 3
 
 function todayInputValue(): string {
   const now = new Date()
@@ -31,6 +33,26 @@ const VALID_FREQUENCIES: ExpenseFrequency[] = [
   'yearly',
   'one-time',
 ]
+
+export function createSavingsGoal(
+  index: number,
+  overrides: Partial<SavingsGoalInputs> = {},
+): SavingsGoal {
+  return {
+    id: id(),
+    sortOrder: index,
+    goalName: `Savings goal ${index + 1}`,
+    targetAmount: 5000,
+    currentSavings: 0,
+    monthlyContribution: 0,
+    monthlyContributionPercent: 100,
+    contributionMode: 'amount',
+    useRemainingIncome: true,
+    annualReturn: 0,
+    targetDate: '',
+    ...overrides,
+  }
+}
 
 export function createDefaultData(): FinanceData {
   const categoryNames: Array<[string, boolean, string]> = [
@@ -71,6 +93,9 @@ export function createDefaultData(): FinanceData {
       fixedExpenses: [],
     },
     calculators: {
+      budgetConstraints: {
+        enabled: true,
+      },
       loan: {
         view: 'budget',
         inputs: {
@@ -117,17 +142,7 @@ export function createDefaultData(): FinanceData {
         bonus: 0,
         taxPercent: 0,
       },
-      savingsGoal: {
-        goalName: 'Savings goal',
-        targetAmount: 5000,
-        currentSavings: 0,
-        monthlyContribution: 0,
-        monthlyContributionPercent: 100,
-        contributionMode: 'amount',
-        useRemainingIncome: true,
-        annualReturn: 0,
-        targetDate: '',
-      },
+      savingsGoals: [createSavingsGoal(0, { goalName: 'Savings goal' })],
     },
   }
 }
@@ -170,16 +185,60 @@ function employmentTypeOr(value: unknown): EmploymentType {
   return value === 'part-time' ? 'part-time' : 'full-time'
 }
 
+function normalizeSavingsGoal(value: unknown, fallback: SavingsGoal, index: number): SavingsGoal {
+  const raw = (value ?? {}) as Partial<SavingsGoal>
+  return {
+    id: typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : id(),
+    sortOrder: numberOrDefault(raw.sortOrder, index),
+    goalName: stringOr(raw.goalName, fallback.goalName),
+    targetAmount: numberOrDefault(raw.targetAmount, fallback.targetAmount),
+    currentSavings: numberOrZero(raw.currentSavings),
+    monthlyContribution: numberOrZero(raw.monthlyContribution),
+    monthlyContributionPercent: numberOrDefault(
+      raw.monthlyContributionPercent,
+      fallback.monthlyContributionPercent,
+    ),
+    contributionMode: surplusInputModeOr(raw.contributionMode),
+    useRemainingIncome:
+      raw.useRemainingIncome === undefined
+        ? fallback.useRemainingIncome
+        : Boolean(raw.useRemainingIncome),
+    annualReturn: numberOrZero(raw.annualReturn),
+    targetDate: typeof raw.targetDate === 'string' ? raw.targetDate : '',
+  }
+}
+
+function normalizeSavingsGoals(
+  goalsValue: unknown,
+  legacyGoal: unknown,
+  defaults: SavingsGoal[],
+): SavingsGoal[] {
+  const fallback = defaults[0] ?? createSavingsGoal(0)
+  const source = Array.isArray(goalsValue)
+    ? goalsValue
+    : legacyGoal
+      ? [legacyGoal]
+      : defaults
+  return source.map((goal, index) =>
+    normalizeSavingsGoal(goal, defaults[index] ?? fallback, index),
+  )
+}
+
 function normalizeCalculators(value: unknown, defaults: CalculatorSettings): CalculatorSettings {
   if (!value || typeof value !== 'object') return defaults
-  const raw = value as Partial<CalculatorSettings>
+  const raw = value as Partial<CalculatorSettings> & { savingsGoal?: unknown }
   const loan = raw.loan
   const mortgage = raw.mortgage
   const compound = raw.compoundInterest
   const hourly = raw.hourlyIncome
-  const savings = raw.savingsGoal
 
   return {
+    budgetConstraints: {
+      enabled:
+        raw.budgetConstraints?.enabled === undefined
+          ? defaults.budgetConstraints.enabled
+          : Boolean(raw.budgetConstraints.enabled),
+    },
     loan: {
       view: payoffViewOr(loan?.view),
       inputs: {
@@ -229,23 +288,7 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
       bonus: numberOrZero(hourly?.bonus),
       taxPercent: numberOrZero(hourly?.taxPercent),
     },
-    savingsGoal: {
-      goalName: stringOr(savings?.goalName, defaults.savingsGoal.goalName),
-      targetAmount: numberOrDefault(savings?.targetAmount, defaults.savingsGoal.targetAmount),
-      currentSavings: numberOrZero(savings?.currentSavings),
-      monthlyContribution: numberOrZero(savings?.monthlyContribution),
-      monthlyContributionPercent: numberOrDefault(
-        savings?.monthlyContributionPercent,
-        defaults.savingsGoal.monthlyContributionPercent,
-      ),
-      contributionMode: surplusInputModeOr(savings?.contributionMode),
-      useRemainingIncome:
-        savings?.useRemainingIncome === undefined
-          ? defaults.savingsGoal.useRemainingIncome
-          : Boolean(savings.useRemainingIncome),
-      annualReturn: numberOrZero(savings?.annualReturn),
-      targetDate: typeof savings?.targetDate === 'string' ? savings.targetDate : '',
-    },
+    savingsGoals: normalizeSavingsGoals(raw.savingsGoals, raw.savingsGoal, defaults.savingsGoals),
   }
 }
 
