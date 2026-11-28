@@ -1,4 +1,7 @@
 @echo off
-node "%~dp0scripts\launcher.mjs" %*
-if errorlevel 1 pause
-exit /b %ERRORLEVEL%
+pushd "%~dp0"
+node "scripts\launcher.mjs" %*
+set CODE=%ERRORLEVEL%
+popd
+if %CODE% neq 0 pause
+exit /b %CODE%

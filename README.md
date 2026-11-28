@@ -71,6 +71,12 @@ To force a fresh build, add `--rebuild`:
 npm run launch -- --rebuild
 ```
 
+To start without opening a browser, add `--no-browser`:
+
+```sh
+npm run launch -- --no-browser
+```
+
 The app runs at `http://127.0.0.1:4173`. Keep the terminal open while using it and press `Ctrl+C` to stop. Opening `index.html` directly will not work; the app needs the localhost server.
 
 ## Development

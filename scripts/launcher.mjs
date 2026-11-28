@@ -8,6 +8,7 @@ const projectRoot = resolve(scriptDir, '..')
 const distIndexPath = join(projectRoot, 'dist', 'index.html')
 const flags = new Set(process.argv.slice(2))
 const forceRebuild = flags.has('--rebuild') || flags.has('-r')
+const noBrowser = flags.has('--no-browser')
 
 let server = null
 let stopping = false
@@ -94,39 +95,45 @@ async function isServerReady() {
   }
 }
 
-function openDetached(command, args) {
+function openDetached(command, args, onError) {
   const child = spawn(command, args, {
     cwd: projectRoot,
     detached: true,
     stdio: 'ignore',
   })
-  child.on('error', () => {})
+  child.once('error', (error) => {
+    if (onError) onError(error)
+  })
   child.unref()
 }
 
 function openBrowser() {
+  const printUrl = () => console.log(`If the browser did not open, visit ${url}`)
+
+  if (noBrowser) {
+    console.log(`Browser opening skipped. Visit ${url}`)
+    return
+  }
+
   if (process.env.BROWSER) {
-    openDetached(process.env.BROWSER, [url])
+    openDetached(process.env.BROWSER, [url], printUrl)
     return
   }
 
   if (process.platform === 'win32') {
-    openDetached(process.env.ComSpec || 'cmd.exe', [
-      '/d',
-      '/s',
-      '/c',
-      `start "" "${url}"`,
-    ])
+    openDetached('explorer.exe', [url], () => {
+      console.log('explorer.exe could not open the browser; trying rundll32...')
+      openDetached('rundll32.exe', ['url.dll,FileProtocolHandler', url], printUrl)
+    })
     return
   }
 
   if (process.platform === 'darwin') {
-    openDetached('open', [url])
+    openDetached('open', [url], printUrl)
     return
   }
 
-  openDetached('xdg-open', [url])
-  console.log(`If the browser did not open, visit ${url}`)
+  openDetached('xdg-open', [url], printUrl)
 }
 
 function startServer() {
