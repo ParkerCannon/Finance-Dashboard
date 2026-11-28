@@ -42,6 +42,37 @@ Authenticate GitHub once if you have not already:
 gh auth login
 ```
 
+## Quick start
+
+The launcher builds the app if needed, starts the localhost server, and opens your browser.
+
+Windows: double-click `start.bat`, or run:
+
+```bat
+start.bat
+```
+
+macOS and Linux:
+
+```sh
+chmod +x start.sh
+./start.sh
+```
+
+On any platform:
+
+```sh
+npm run launch
+```
+
+To force a fresh build, add `--rebuild`:
+
+```sh
+npm run launch -- --rebuild
+```
+
+The app runs at `http://127.0.0.1:4173`. Keep the terminal open while using it and press `Ctrl+C` to stop. Opening `index.html` directly will not work; the app needs the localhost server.
+
 ## Development
 
 Start Vite and the localhost update server together:

@@ -1,0 +1,213 @@
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const scriptDir = dirname(fileURLToPath(import.meta.url))
+const projectRoot = resolve(scriptDir, '..')
+const distIndexPath = join(projectRoot, 'dist', 'index.html')
+const flags = new Set(process.argv.slice(2))
+const forceRebuild = flags.has('--rebuild') || flags.has('-r')
+
+let server = null
+let stopping = false
+
+function readPort(name, rawValue, fallback) {
+  if (rawValue === undefined || rawValue === '') return fallback
+  if (!/^\d+$/.test(rawValue)) {
+    throw new Error(`${name} must be an integer between 1 and 65535.`)
+  }
+
+  const port = Number(rawValue)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`${name} must be an integer between 1 and 65535.`)
+  }
+  return port
+}
+
+function readHost(rawValue) {
+  return rawValue?.trim() || '127.0.0.1'
+}
+
+const host = readHost(process.env.HOST)
+const apiPort = readPort('API_PORT', process.env.API_PORT ?? process.env.PORT, 4173)
+const browserHost = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host
+const url = `http://${browserHost}:${apiPort}`
+
+function npmInvocation(args) {
+  const label = ['npm', ...args].join(' ')
+  const fromEnvironment = process.env.npm_execpath
+  if (fromEnvironment && existsSync(fromEnvironment)) {
+    return { command: process.execPath, args: [fromEnvironment, ...args], label }
+  }
+
+  const alongsideNode = join(
+    dirname(process.execPath),
+    'node_modules',
+    'npm',
+    'bin',
+    'npm-cli.js',
+  )
+  if (existsSync(alongsideNode)) {
+    return { command: process.execPath, args: [alongsideNode, ...args], label }
+  }
+
+  if (process.platform === 'win32') {
+    const commandLine = ['npm.cmd', ...args].join(' ')
+    return {
+      command: process.env.ComSpec || 'cmd.exe',
+      args: ['/d', '/s', '/c', commandLine],
+      label: commandLine,
+    }
+  }
+
+  return { command: 'npm', args, label }
+}
+
+function runCommand(command, args, label) {
+  console.log(`$ ${label}`)
+  return new Promise((resolveCommand, rejectCommand) => {
+    const child = spawn(command, args, {
+      cwd: projectRoot,
+      stdio: 'inherit',
+    })
+
+    child.on('error', (error) => rejectCommand(error))
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolveCommand()
+      } else {
+        rejectCommand(new Error(`Command exited with code ${code}.`))
+      }
+    })
+  })
+}
+
+async function isServerReady() {
+  try {
+    const response = await fetch(`${url}/api/version`, {
+      signal: AbortSignal.timeout(1500),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+function openDetached(command, args) {
+  const child = spawn(command, args, {
+    cwd: projectRoot,
+    detached: true,
+    stdio: 'ignore',
+  })
+  child.on('error', () => {})
+  child.unref()
+}
+
+function openBrowser() {
+  if (process.env.BROWSER) {
+    openDetached(process.env.BROWSER, [url])
+    return
+  }
+
+  if (process.platform === 'win32') {
+    openDetached(process.env.ComSpec || 'cmd.exe', [
+      '/d',
+      '/s',
+      '/c',
+      `start "" "${url}"`,
+    ])
+    return
+  }
+
+  if (process.platform === 'darwin') {
+    openDetached('open', [url])
+    return
+  }
+
+  openDetached('xdg-open', [url])
+  console.log(`If the browser did not open, visit ${url}`)
+}
+
+function startServer() {
+  console.log('$ node --import tsx server/index.ts')
+  const child = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+    cwd: projectRoot,
+    stdio: 'inherit',
+  })
+
+  child.on('error', (error) => {
+    console.error(`Server failed to start: ${error.message}`)
+  })
+  return child
+}
+
+async function waitForServer() {
+  const deadline = Date.now() + 30000
+
+  while (Date.now() < deadline) {
+    if (server && server.exitCode !== null) {
+      throw new Error(`Server exited before becoming ready with code ${server.exitCode}.`)
+    }
+    if (await isServerReady()) return
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 250))
+  }
+
+  throw new Error(`Timed out waiting for ${url}.`)
+}
+
+function stopServer() {
+  if (stopping) return
+  stopping = true
+  console.log('\nStopping Finance ThinkDash...')
+
+  if (server && server.exitCode === null) {
+    server.kill()
+  } else {
+    process.exit(0)
+  }
+}
+
+process.on('SIGINT', stopServer)
+process.on('SIGTERM', stopServer)
+
+async function main() {
+  console.log('Finance ThinkDash launcher')
+
+  if (await isServerReady()) {
+    console.log(`Server already running at ${url}`)
+    openBrowser()
+    return
+  }
+
+  if (forceRebuild || !existsSync(distIndexPath)) {
+    console.log(forceRebuild ? 'Rebuilding the app...' : 'Build not found. Building the app...')
+    const build = npmInvocation(['run', 'build'])
+    await runCommand(build.command, build.args, build.label)
+  }
+
+  server = startServer()
+  await waitForServer()
+
+  console.log(`Finance ThinkDash is running at ${url}`)
+  openBrowser()
+
+  await new Promise((resolveExit) => {
+    if (server.exitCode !== null) {
+      resolveExit(server.exitCode)
+      return
+    }
+    server.on('exit', (code) => {
+      if (!stopping) {
+        console.log(`Server stopped${code ? ` with code ${code}` : ''}.`)
+      }
+      resolveExit(code ?? 0)
+    })
+  })
+}
+
+main().catch((error) => {
+  console.error(`Launcher failed: ${error instanceof Error ? error.message : String(error)}`)
+  if (server && server.exitCode === null) server.kill()
+  process.exitCode = 1
+})
