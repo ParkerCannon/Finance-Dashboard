@@ -4,11 +4,27 @@ import type {
   FinanceData,
   SurplusInputMode,
 } from '../types/finance'
-import { percentOfBase, roundCurrency, savingsAllocationId, surplusPercentFromAmount } from './calculations'
+import {
+  percentOfBase,
+  roundCurrency,
+  savingsAllocationId,
+  surplusPercentFromAmount,
+} from './calculations'
+import { formatCurrency, formatPercent } from './formatters'
 
 export interface AllocationEditorValue {
   mode: SurplusInputMode
   value: number
+}
+
+export function formatAllocationDetail(item: BudgetAllocation, mode: SurplusInputMode): string {
+  if (mode === 'percent') {
+    const requestedPercent = formatPercent(item.requestedPercent ?? 0, 2)
+    const allocatedPercent = formatPercent(item.effectivePercent ?? 0, 2)
+    return `Requested ${requestedPercent} (${formatCurrency(item.requested)}); allocated ${allocatedPercent} (${formatCurrency(item.effective)})`
+  }
+
+  return `Requested ${formatCurrency(item.requested)}; allocated ${formatCurrency(item.effective)}`
 }
 
 function cleanRequestValue(value: number): number {

@@ -3,6 +3,7 @@ import {
   applyAllocationRequestUpdate,
   createAllocationModeUpdate,
   createAllocationValueUpdate,
+  formatAllocationDetail,
   getAllocationEditorValue,
   reorderAllocationOrder,
 } from '../lib/allocationSettings'
@@ -12,8 +13,9 @@ import {
   resolveBudgetAllocations,
   savingsAllocationId,
 } from '../lib/calculations'
+import { formatCurrency } from '../lib/formatters'
 import { createDefaultData } from '../lib/storage'
-import type { FinanceData } from '../types/finance'
+import type { BudgetAllocation, FinanceData } from '../types/finance'
 
 function allocationData(): FinanceData {
   const data = createDefaultData()
@@ -37,6 +39,33 @@ function allocationFor(data: FinanceData) {
     true,
   )
 }
+
+describe('allocation detail formatting', () => {
+  const percentItem: BudgetAllocation = {
+    id: 'loan',
+    label: 'Loan',
+    kind: 'percent',
+    requested: 250,
+    requestedPercent: 25,
+    priority: 1,
+    displayOrder: 0,
+    effective: 250,
+    effectivePercent: 25,
+    clamped: false,
+  }
+
+  it('shows dollar amounts alongside percent claims', () => {
+    expect(formatAllocationDetail(percentItem, 'percent')).toBe(
+      `Requested 25% (${formatCurrency(250)}); allocated 25% (${formatCurrency(250)})`,
+    )
+  })
+
+  it('keeps amount claims in dollars only', () => {
+    expect(formatAllocationDetail({ ...percentItem, kind: 'amount' }, 'amount')).toBe(
+      `Requested ${formatCurrency(250)}; allocated ${formatCurrency(250)}`,
+    )
+  })
+})
 
 describe('inline allocation settings', () => {
   it('uses the stored request when an allocation field gains focus', () => {

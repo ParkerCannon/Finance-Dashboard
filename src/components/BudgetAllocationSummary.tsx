@@ -7,6 +7,7 @@ import type {
 import {
   createAllocationModeUpdate,
   createAllocationValueUpdate,
+  formatAllocationDetail,
   getAllocationEditorValue,
 } from '../lib/allocationSettings'
 import { savingsAllocationId } from '../lib/calculations'
@@ -175,12 +176,9 @@ export function BudgetAllocationSummary({
                 ? getAllocationEditorValue(data, row.item, allocation.remainingIncome)
                 : null
               const mode = editorValue?.mode ?? 'amount'
-              const detail =
-                mode === 'percent' && row.item
-                  ? `Requested ${formatPercent(row.item.requestedPercent ?? 0, 2)}; allocated ${formatPercent(row.item.effectivePercent ?? 0, 2)}`
-                  : row.item
-                    ? `Requested ${formatCurrency(row.item.requested)}; allocated ${formatCurrency(row.item.effective)}`
-                    : 'Inactive in current view'
+              const detail = row.item
+                ? formatAllocationDetail(row.item, mode)
+                : 'Inactive in current view'
               const detailClass =
                 row.item && !row.item.clamped ? 'requested-detail' : undefined
 
