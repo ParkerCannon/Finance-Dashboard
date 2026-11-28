@@ -64,14 +64,19 @@ export function resolveBudgetExtraPrincipal(
   const base = clampNonNegative(suggested)
   if (override === null) return base
   if (mode === 'percent') {
-    const percent = Math.min(100, clampNonNegative(override))
-    return base * (percent / 100)
+    return base * (clampNonNegative(override) / 100)
   }
   return clampNonNegative(override)
 }
 
 export function roundCurrency(value: number): number {
   return Math.round((asNumber(value) + Number.EPSILON) * 100) / 100
+}
+
+export function surplusPercentFromAmount(suggested: number, amount: number): number {
+  const base = clampNonNegative(suggested)
+  if (base === 0) return 100
+  return Math.max(0, roundCurrency((clampNonNegative(amount) / base) * 100))
 }
 
 export function normalizeToMonthly(amount: number, frequency: ExpenseFrequency): number {

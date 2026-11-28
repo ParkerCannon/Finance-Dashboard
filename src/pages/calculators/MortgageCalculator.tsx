@@ -11,6 +11,7 @@ import {
   calculateMortgage,
   resolveBudgetExtraPrincipal,
   roundCurrency,
+  surplusPercentFromAmount,
 } from '../../lib/calculations'
 import { formatCurrency, formatDate } from '../../lib/formatters'
 import type { MortgageInputs, PayoffView, SurplusInputMode } from '../../types/finance'
@@ -56,12 +57,7 @@ export function MortgageCalculator() {
 
     const converted =
       nextMode === 'percent'
-        ? suggestedExtra > 0
-          ? Math.min(
-              100,
-              Math.max(0, roundCurrency((effectiveBudgetExtra / suggestedExtra) * 100)),
-            )
-          : 100
+        ? surplusPercentFromAmount(suggestedExtra, effectiveBudgetExtra)
         : roundCurrency(effectiveBudgetExtra)
     setMortgageCalculator({ budgetExtraPrincipalMode: nextMode, budgetExtraPrincipal: converted })
   }
@@ -70,7 +66,9 @@ export function MortgageCalculator() {
     budgetExtraPrincipalMode === 'percent' ? budgetExtraPrincipal ?? 100 : effectiveBudgetExtra
   const surplusHint =
     budgetExtraPrincipalMode === 'percent'
-      ? `${formatCurrency(effectiveBudgetExtra)} of ${formatCurrency(suggestedExtra)} suggested surplus.`
+      ? suggestedExtra <= 0
+        ? 'No suggested surplus remains after mortgage costs; a percentage applies to $0.00.'
+        : `${formatCurrency(effectiveBudgetExtra)} of ${formatCurrency(suggestedExtra)} suggested surplus.`
       : `Suggested after all mortgage costs: ${formatCurrency(suggestedExtra)}.`
 
   return (
@@ -130,7 +128,6 @@ export function MortgageCalculator() {
                 suffix={budgetExtraPrincipalMode === 'percent' ? '%' : undefined}
                 step={budgetExtraPrincipalMode === 'percent' ? 1 : 0.01}
                 min={budgetExtraPrincipalMode === 'percent' ? 0 : undefined}
-                max={budgetExtraPrincipalMode === 'percent' ? 100 : undefined}
                 value={surplusFieldValue}
                 onChange={(value) => setMortgageCalculator({ budgetExtraPrincipal: value })}
                 hint={surplusHint}

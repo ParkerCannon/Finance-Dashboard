@@ -9,6 +9,7 @@ import {
   calculateSavingsGoal,
   normalizeToMonthly,
   resolveBudgetExtraPrincipal,
+  surplusPercentFromAmount,
 } from '../lib/calculations'
 import { createDefaultData } from '../lib/storage'
 import type { FinanceData, SavingsGoalInputs } from '../types/finance'
@@ -534,9 +535,11 @@ describe('budget-based payoff projections', () => {
   it('applies a percentage of the suggested surplus', () => {
     expect(resolveBudgetExtraPrincipal(800, null, 'percent')).toBe(800)
     expect(resolveBudgetExtraPrincipal(800, 25, 'percent')).toBe(200)
-    expect(resolveBudgetExtraPrincipal(800, 150, 'percent')).toBe(800)
+    expect(resolveBudgetExtraPrincipal(800, 150, 'percent')).toBe(1200)
     expect(resolveBudgetExtraPrincipal(800, 250, 'amount')).toBe(250)
     expect(resolveBudgetExtraPrincipal(800, -50, 'amount')).toBe(0)
+    expect(surplusPercentFromAmount(800, 1200)).toBe(150)
+    expect(surplusPercentFromAmount(0, 500)).toBe(100)
   })
 
   it('scales the payoff schedule when a percentage of surplus is applied', () => {

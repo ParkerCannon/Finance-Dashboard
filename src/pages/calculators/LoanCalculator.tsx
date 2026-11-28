@@ -8,7 +8,12 @@ import { SurplusMeter } from '../../components/SurplusMeter'
 import { ViewToggle } from '../../components/ViewToggle'
 import { useFinance } from '../../hooks/useFinance'
 import { useMonthlyBudget } from '../../hooks/useMonthlyBudget'
-import { calculateLoan, resolveBudgetExtraPrincipal, roundCurrency } from '../../lib/calculations'
+import {
+  calculateLoan,
+  resolveBudgetExtraPrincipal,
+  roundCurrency,
+  surplusPercentFromAmount,
+} from '../../lib/calculations'
 import { formatCurrency, formatDate } from '../../lib/formatters'
 import type { LoanInputs, PayoffView, SurplusInputMode } from '../../types/finance'
 
@@ -53,12 +58,7 @@ export function LoanCalculator() {
 
     const converted =
       nextMode === 'percent'
-        ? suggestedExtra > 0
-          ? Math.min(
-              100,
-              Math.max(0, roundCurrency((effectiveBudgetExtra / suggestedExtra) * 100)),
-            )
-          : 100
+        ? surplusPercentFromAmount(suggestedExtra, effectiveBudgetExtra)
         : roundCurrency(effectiveBudgetExtra)
     setLoanCalculator({ budgetExtraPrincipalMode: nextMode, budgetExtraPrincipal: converted })
   }
@@ -67,7 +67,9 @@ export function LoanCalculator() {
     budgetExtraPrincipalMode === 'percent' ? budgetExtraPrincipal ?? 100 : effectiveBudgetExtra
   const surplusHint =
     budgetExtraPrincipalMode === 'percent'
-      ? `${formatCurrency(effectiveBudgetExtra)} of ${formatCurrency(suggestedExtra)} suggested surplus.`
+      ? suggestedExtra <= 0
+        ? 'No suggested surplus is available; a percentage applies to $0.00.'
+        : `${formatCurrency(effectiveBudgetExtra)} of ${formatCurrency(suggestedExtra)} suggested surplus.`
       : `Suggested from remaining income: ${formatCurrency(suggestedExtra)}.`
 
   return (
@@ -118,7 +120,6 @@ export function LoanCalculator() {
                 suffix={budgetExtraPrincipalMode === 'percent' ? '%' : undefined}
                 step={budgetExtraPrincipalMode === 'percent' ? 1 : 0.01}
                 min={budgetExtraPrincipalMode === 'percent' ? 0 : undefined}
-                max={budgetExtraPrincipalMode === 'percent' ? 100 : undefined}
                 value={surplusFieldValue}
                 onChange={(value) => setLoanCalculator({ budgetExtraPrincipal: value })}
                 hint={surplusHint}
