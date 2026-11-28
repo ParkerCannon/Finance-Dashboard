@@ -11,6 +11,7 @@ export interface CategorySpendSlice {
 interface CategoryPieChartProps {
   slices: CategorySpendSlice[]
   totalMonthly: number
+  totalLabel?: string
   activeCategoryId: string | null
   onActiveCategoryChange: (categoryId: string | null) => void
 }
@@ -50,6 +51,7 @@ function percentageLabel(value: number): string {
 export function CategoryPieChart({
   slices,
   totalMonthly,
+  totalLabel = 'Monthly income',
   activeCategoryId,
   onActiveCategoryChange,
 }: CategoryPieChartProps) {
@@ -68,7 +70,12 @@ export function CategoryPieChart({
   return (
     <div className="pie-chart-layout">
       <div className="pie-chart-wrap">
-        <svg className="pie-chart" viewBox="0 0 160 160" role="img" aria-label="Monthly spending by category">
+        <svg
+          className="pie-chart"
+          viewBox="0 0 160 160"
+          role="img"
+          aria-label="Monthly income and spending breakdown"
+        >
           {arcs.map(({ slice, startAngle, endAngle }) => {
             const isActive = activeCategoryId === slice.id
             const isDimmed = hasActiveSpend && !isActive
@@ -107,15 +114,15 @@ export function CategoryPieChart({
             </>
           ) : (
             <>
-              <span>Total monthly</span>
+              <span>{totalLabel}</span>
               <strong>{formatCurrency(totalMonthly)}</strong>
-              <small>{visibleSlices.length} categories</small>
+              <small>{visibleSlices.length} slices</small>
             </>
           )}
         </div>
       </div>
 
-      <div className="pie-legend" aria-label="Spending category percentages">
+      <div className="pie-legend" aria-label="Monthly income breakdown">
         {visibleSlices.map((slice) => (
           <button
             type="button"
@@ -125,7 +132,7 @@ export function CategoryPieChart({
             onMouseLeave={() => onActiveCategoryChange(null)}
             onFocus={() => onActiveCategoryChange(slice.id)}
             onBlur={() => onActiveCategoryChange(null)}
-            aria-label={`${slice.name}: ${percentageLabel(slice.percentage)} of monthly spending`}
+            aria-label={`${slice.name}: ${percentageLabel(slice.percentage)} of ${totalLabel.toLowerCase()}`}
           >
             <span className="color-dot small" style={{ backgroundColor: slice.color }} />
             <span className="pie-legend-copy">

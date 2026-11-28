@@ -5,7 +5,7 @@ import { MathTextArea } from '../components/MathTextArea'
 import { MathTextInput } from '../components/MathTextInput'
 import { Modal } from '../components/Modal'
 import { useFinance } from '../hooks/useFinance'
-import { FREQUENCY_LABELS, normalizeToMonthly } from '../lib/calculations'
+import { calculateEmergencyFund, FREQUENCY_LABELS, normalizeToMonthly } from '../lib/calculations'
 import { formatCurrency } from '../lib/formatters'
 import { normalizeNumericInput } from '../lib/inputParsing'
 import type { Category, Expense, ExpenseFrequency } from '../types/finance'
@@ -93,24 +93,44 @@ export function Expenses() {
     return totals
   }, [data.expenses])
 
+  const monthlyIncome = useMemo(() => calculateEmergencyFund(data).monthlyIncome, [data])
+
   const spendingOverview = useMemo(() => {
-    const baseSlices: CategorySpendSlice[] = sortedCategories.map((category) => ({
-      id: category.id,
-      name: category.name,
-      color: category.color,
-      monthlyTotal: monthlyByCategory.get(category.id) ?? 0,
-      percentage: 0,
-    }))
-    const totalMonthly = baseSlices.reduce((sum, slice) => sum + slice.monthlyTotal, 0)
+    const expensesTotal = [...monthlyByCategory.values()].reduce((sum, amount) => sum + amount, 0)
+    const remainingIncome = Math.max(0, monthlyIncome - expensesTotal)
+    const chartTotal = expensesTotal + remainingIncome
+    const percentageFor = (amount: number) =>
+      chartTotal > 0 ? (amount / chartTotal) * 100 : 0
+
+    const slices: CategorySpendSlice[] = sortedCategories
+      .map((category) => ({
+        id: category.id,
+        name: category.name,
+        color: category.color,
+        monthlyTotal: monthlyByCategory.get(category.id) ?? 0,
+        percentage: 0,
+      }))
+      .filter((slice) => slice.monthlyTotal > 0)
+      .map((slice) => ({ ...slice, percentage: percentageFor(slice.monthlyTotal) }))
+
+    if (remainingIncome > 0) {
+      slices.push({
+        id: 'remaining-income',
+        name: 'Remaining income',
+        color: '#34d399',
+        monthlyTotal: remainingIncome,
+        percentage: percentageFor(remainingIncome),
+      })
+    }
 
     return {
-      totalMonthly,
-      slices: baseSlices.map((slice) => ({
-        ...slice,
-        percentage: totalMonthly > 0 ? (slice.monthlyTotal / totalMonthly) * 100 : 0,
-      })),
+      chartTotal,
+      expensesTotal,
+      remainingIncome,
+      slices,
+      totalLabel: remainingIncome > 0 ? 'Monthly income' : 'Monthly expenses',
     }
-  }, [sortedCategories, monthlyByCategory])
+  }, [sortedCategories, monthlyByCategory, monthlyIncome])
 
   const openCategoryForm = (category?: Category) => {
     setEditingCategoryId(category?.id ?? null)
@@ -206,27 +226,34 @@ export function Expenses() {
         <div className="panel-header">
           <div>
             <span className="eyebrow">Spending overview</span>
-            <h2>Monthly spend by category</h2>
+            <h2>Monthly income and spending</h2>
             <p className="panel-subtitle">
-              Percentages use monthly-normalized amounts. Hover a slice, legend item, or category card to inspect it.
+              Percentages are shares of monthly income after normalizing expenses. Hover a slice,
+              legend item, or category card to inspect it.
             </p>
           </div>
         </div>
 
         {spendingOverview.slices.length === 0 ? (
-          <p className="empty-state">No categories yet. Add one to see your spending breakdown.</p>
-        ) : spendingOverview.totalMonthly <= 0 ? (
           <p className="empty-state">
-            Add expenses with a monthly-equivalent amount to see your spending breakdown.
+            Add income or expenses to see how your monthly money is allocated.
           </p>
         ) : (
           <CategoryPieChart
             slices={spendingOverview.slices}
-            totalMonthly={spendingOverview.totalMonthly}
+            totalMonthly={spendingOverview.chartTotal}
+            totalLabel={spendingOverview.totalLabel}
             activeCategoryId={activeSpendCategoryId}
             onActiveCategoryChange={setActiveSpendCategoryId}
           />
         )}
+        <p className="muted chart-income-note">
+          {spendingOverview.remainingIncome > 0
+            ? `${formatCurrency(spendingOverview.remainingIncome)} of monthly income remaining after expenses.`
+            : monthlyIncome <= 0
+              ? 'Add monthly income on the Income page to see what is left after expenses.'
+              : `Monthly expenses exceed income by ${formatCurrency(spendingOverview.expensesTotal - monthlyIncome)}.`}
+        </p>
       </section>
 
       <section className="panel">

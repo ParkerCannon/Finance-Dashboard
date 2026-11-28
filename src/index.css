@@ -324,15 +324,14 @@ a {
 }
 
 .pie-slice {
-  stroke: var(--bg);
-  stroke-width: 2;
+  stroke: none;
   cursor: pointer;
   outline: none;
-  transition: opacity 0.15s ease, stroke-width 0.15s ease;
+  transition: opacity 0.15s ease, filter 0.15s ease;
 }
 
 .pie-slice.active {
-  stroke-width: 4;
+  filter: brightness(1.15);
 }
 
 .pie-slice.dimmed {
@@ -340,8 +339,7 @@ a {
 }
 
 .pie-slice:focus-visible {
-  stroke: #fff;
-  stroke-width: 4;
+  filter: brightness(1.25) drop-shadow(0 0 4px rgba(255, 255, 255, 0.75));
 }
 
 .pie-center {
@@ -375,6 +373,11 @@ a {
   margin-top: 4px;
   color: var(--muted);
   font-size: 10px;
+}
+
+.chart-income-note {
+  margin: 14px 0 0;
+  font-size: 12px;
 }
 
 .pie-legend {
