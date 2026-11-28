@@ -93,19 +93,18 @@ export interface BudgetAllocationSummary {
 
 export interface CalculatorSettings {
   budgetConstraints: BudgetConstraintsSettings
+  allocationOrder: string[]
   loan: {
     view: PayoffView
     inputs: LoanInputs
     budgetExtraPrincipal: number | null
     budgetExtraPrincipalMode: SurplusInputMode
-    allocationEditedAt: number
   }
   mortgage: {
     view: PayoffView
     inputs: MortgageInputs
     budgetExtraPrincipal: number | null
     budgetExtraPrincipalMode: SurplusInputMode
-    allocationEditedAt: number
   }
   compoundInterest: CompoundInterestInputs
   hourlyIncome: HourlyIncomeInputs
@@ -214,7 +213,6 @@ export interface SavingsGoalInputs {
 export interface SavingsGoal extends SavingsGoalInputs {
   id: string
   sortOrder: number
-  allocationEditedAt: number
 }
 
 export interface SavingsMonthRow {

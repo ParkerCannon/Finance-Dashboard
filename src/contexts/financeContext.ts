@@ -38,6 +38,7 @@ export interface FinanceContextValue {
   setCompoundInterestInputs: (value: Partial<CompoundInterestInputs>) => void
   setHourlyIncomeInputs: (value: Partial<HourlyIncomeInputs>) => void
   setBudgetConstraints: (value: Partial<BudgetConstraintsSettings>) => void
+  moveAllocationPriority: (id: string, direction: -1 | 1) => void
   updateSavingsGoal: (id: string, value: Partial<SavingsGoalInputs>) => void
   addSavingsGoal: () => void
   deleteSavingsGoal: (id: string) => void

@@ -707,7 +707,7 @@ describe('shared remaining income allocation', () => {
     expect(result.allocations.every((allocation) => !allocation.clamped)).toBe(true)
   })
 
-  it('gives the most recently edited request the first claim on dollars', () => {
+  it('gives the first global priority request the first claim on dollars', () => {
     const result = resolveBudgetAllocations(
       [
         request('older', 600, { priority: 1 }),
@@ -798,8 +798,12 @@ describe('shared remaining income allocation', () => {
         ...savingsInputs({ contributionMode: 'percent', monthlyContributionPercent: 25 }),
         id: 'goal-quarter',
         sortOrder: 0,
-        allocationEditedAt: 7,
       },
+    ]
+    data.calculators.allocationOrder = [
+      savingsAllocationId('goal-quarter'),
+      'mortgage',
+      'loan',
     ]
 
     const requests = buildBudgetAllocationRequests(data, calculateMonthlyBudget(data))
@@ -808,7 +812,7 @@ describe('shared remaining income allocation', () => {
     expect(requests[0].id).toBe(savingsAllocationId('goal-quarter'))
     expect(requests[0].kind).toBe('percent')
     expect(requests[0].requestedPercent).toBe(25)
-    expect(requests[0].priority).toBe(7)
+    expect(requests[0].priority).toBe(3)
     expect(requests[0].requested).toBeCloseTo(250, 6)
   })
 
@@ -840,7 +844,6 @@ describe('shared remaining income allocation', () => {
         ...savingsInputs({ contributionMode: 'percent', monthlyContributionPercent: 25 }),
         id: 'goal-quarter',
         sortOrder: 0,
-        allocationEditedAt: 4,
       },
     ]
 
@@ -850,5 +853,78 @@ describe('shared remaining income allocation', () => {
     expect(requests.map((item) => item.requested)).toEqual([200, 250])
     expect(requests[0].label).toBe('Loan remaining surplus applied')
     expect(requests[1].label).toBe('Test goal remaining surplus allocated')
+  })
+
+  it('derives request priority from the global allocation order', () => {
+    const data = budgetData(1000, 0)
+    data.calculators.loan.view = 'budget'
+    data.calculators.loan.budgetExtraPrincipal = 200
+    data.calculators.mortgage.view = 'budget'
+    data.calculators.mortgage.budgetExtraPrincipal = 200
+    data.calculators.savingsGoals = [
+      {
+        ...savingsInputs(),
+        id: 'goal-first',
+        sortOrder: 0,
+        monthlyContribution: 200,
+      },
+      {
+        ...savingsInputs(),
+        id: 'goal-second',
+        sortOrder: 1,
+        monthlyContribution: 200,
+      },
+    ]
+    data.calculators.allocationOrder = [
+      savingsAllocationId('goal-second'),
+      'loan',
+      'mortgage',
+      savingsAllocationId('goal-first'),
+    ]
+
+    const requests = buildBudgetAllocationRequests(data, calculateMonthlyBudget(data))
+    const allocation = resolveBudgetAllocations(requests, 1000, true)
+
+    expect(requests.map((item) => item.priority)).toEqual([3, 2, 1, 4])
+    expect(allocation.allocations.map((item) => item.id)).toEqual([
+      savingsAllocationId('goal-second'),
+      'loan',
+      'mortgage',
+      savingsAllocationId('goal-first'),
+    ])
+  })
+
+  it('keeps global priority unchanged when contribution values are edited', () => {
+    const data = budgetData(1000, 0)
+    data.calculators.loan.view = 'budget'
+    data.calculators.loan.budgetExtraPrincipal = 200
+    data.calculators.mortgage.view = 'budget'
+    data.calculators.mortgage.budgetExtraPrincipal = 200
+    data.calculators.savingsGoals = [
+      {
+        ...savingsInputs(),
+        id: 'goal-one',
+        sortOrder: 0,
+        monthlyContribution: 200,
+      },
+    ]
+    data.calculators.allocationOrder = [
+      'mortgage',
+      savingsAllocationId('goal-one'),
+      'loan',
+    ]
+    const before = buildBudgetAllocationRequests(data, calculateMonthlyBudget(data))
+    const order = [...data.calculators.allocationOrder]
+
+    data.calculators.loan.budgetExtraPrincipal = 500
+    data.calculators.mortgage.budgetExtraPrincipalMode = 'percent'
+    data.calculators.savingsGoals[0].monthlyContribution = 75
+    data.calculators.savingsGoals[0].contributionMode = 'percent'
+    data.calculators.savingsGoals[0].monthlyContributionPercent = 40
+
+    const after = buildBudgetAllocationRequests(data, calculateMonthlyBudget(data))
+
+    expect(data.calculators.allocationOrder).toEqual(order)
+    expect(after.map((item) => item.priority)).toEqual(before.map((item) => item.priority))
   })
 })

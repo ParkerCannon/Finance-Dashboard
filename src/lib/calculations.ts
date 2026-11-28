@@ -162,6 +162,13 @@ export function buildBudgetAllocationRequests(
 ): BudgetAllocationRequest[] {
   const requests: BudgetAllocationRequest[] = []
   const remainingIncome = clampNonNegative(budget.remainingIncome)
+  const priorityById = new Map(
+    data.calculators.allocationOrder.map((allocationId, index) => [
+      allocationId,
+      data.calculators.allocationOrder.length - index,
+    ]),
+  )
+  const priorityFor = (allocationId: string): number => priorityById.get(allocationId) ?? 0
 
   if (data.calculators.loan.view === 'budget') {
     const loan = data.calculators.loan
@@ -184,7 +191,7 @@ export function buildBudgetAllocationRequests(
         loan.budgetExtraPrincipalMode,
       ),
       requestedPercent,
-      priority: loan.allocationEditedAt,
+      priority: priorityFor('loan'),
       displayOrder: 0,
     })
   }
@@ -210,7 +217,7 @@ export function buildBudgetAllocationRequests(
         mortgage.budgetExtraPrincipalMode,
       ),
       requestedPercent,
-      priority: mortgage.allocationEditedAt,
+      priority: priorityFor('mortgage'),
       displayOrder: 1,
     })
   }
@@ -229,7 +236,7 @@ export function buildBudgetAllocationRequests(
       kind: isPercent ? 'percent' : 'amount',
       requested: resolveMonthlyContribution(goal, remainingIncome),
       requestedPercent,
-      priority: goal.allocationEditedAt,
+      priority: priorityFor(savingsAllocationId(goal.id)),
       displayOrder: 2 + goal.sortOrder,
     })
   }

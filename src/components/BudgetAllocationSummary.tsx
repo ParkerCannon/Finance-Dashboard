@@ -53,7 +53,7 @@ export function BudgetAllocationSummary({ allocation }: BudgetAllocationSummaryP
         </p>
       ) : (
         <>
-          <p className="muted">Priority order: most recently edited contribution first.</p>
+          <p className="muted">Priority order: global allocation setting on the Calculators page.</p>
           <ul className="allocation-list">
             {allocation.allocations.map((item, index) => (
               <li key={item.id} className={item.clamped ? 'clamped' : undefined}>

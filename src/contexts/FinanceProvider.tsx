@@ -12,6 +12,7 @@ import type {
   SavingsGoal,
   SavingsGoalInputs,
 } from '../types/finance'
+import { savingsAllocationId } from '../lib/calculations'
 import { id } from '../lib/formatters'
 import {
   clearStoredData,
@@ -49,40 +50,11 @@ type Action =
   | { type: 'set-compound-interest-inputs'; value: Partial<CompoundInterestInputs> }
   | { type: 'set-hourly-income-inputs'; value: Partial<HourlyIncomeInputs> }
   | { type: 'set-budget-constraints'; value: Partial<BudgetConstraintsSettings> }
+  | { type: 'move-allocation-priority'; id: string; direction: -1 | 1 }
   | { type: 'update-savings-goal'; id: string; value: Partial<SavingsGoalInputs> }
   | { type: 'add-savings-goal'; value: SavingsGoal }
   | { type: 'delete-savings-goal'; id: string }
   | { type: 'move-savings-goal'; id: string; direction: -1 | 1 }
-
-const savingsAllocationKeys: Array<keyof SavingsGoalInputs> = [
-  'monthlyContribution',
-  'monthlyContributionPercent',
-  'contributionMode',
-  'useRemainingIncome',
-]
-
-function nextAllocationPriority(state: FinanceData): number {
-  const priorities = [
-    state.calculators.loan.allocationEditedAt,
-    state.calculators.mortgage.allocationEditedAt,
-    ...state.calculators.savingsGoals.map((goal) => goal.allocationEditedAt),
-  ]
-  return (
-    priorities.reduce(
-      (max, value) => Math.max(max, Number.isFinite(value) ? value : 0),
-      0,
-    ) + 1
-  )
-}
-
-function hasSavingsAllocationChange(goal: SavingsGoal, value: Partial<SavingsGoalInputs>): boolean {
-  const goalRecord = goal as unknown as Record<string, unknown>
-  const valueRecord = value as Record<string, unknown>
-  return savingsAllocationKeys.some(
-    (key) =>
-      Object.prototype.hasOwnProperty.call(value, key) && valueRecord[key] !== goalRecord[key],
-  )
-}
 
 function reducer(state: FinanceData, action: Action): FinanceData {
   switch (action.type) {
@@ -181,47 +153,22 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           monthlyTakeHome: action.monthlyTakeHome,
         },
       }
-    case 'set-loan-calculator': {
-      const allocationChanged =
-        ('budgetExtraPrincipal' in action.value &&
-          action.value.budgetExtraPrincipal !== state.calculators.loan.budgetExtraPrincipal) ||
-        ('budgetExtraPrincipalMode' in action.value &&
-          action.value.budgetExtraPrincipalMode !== state.calculators.loan.budgetExtraPrincipalMode)
+    case 'set-loan-calculator':
       return {
         ...state,
         calculators: {
           ...state.calculators,
-          loan: {
-            ...state.calculators.loan,
-            ...action.value,
-            ...(allocationChanged
-              ? { allocationEditedAt: nextAllocationPriority(state) }
-              : {}),
-          },
+          loan: { ...state.calculators.loan, ...action.value },
         },
       }
-    }
-    case 'set-mortgage-calculator': {
-      const allocationChanged =
-        ('budgetExtraPrincipal' in action.value &&
-          action.value.budgetExtraPrincipal !== state.calculators.mortgage.budgetExtraPrincipal) ||
-        ('budgetExtraPrincipalMode' in action.value &&
-          action.value.budgetExtraPrincipalMode !==
-            state.calculators.mortgage.budgetExtraPrincipalMode)
+    case 'set-mortgage-calculator':
       return {
         ...state,
         calculators: {
           ...state.calculators,
-          mortgage: {
-            ...state.calculators.mortgage,
-            ...action.value,
-            ...(allocationChanged
-              ? { allocationEditedAt: nextAllocationPriority(state) }
-              : {}),
-          },
+          mortgage: { ...state.calculators.mortgage, ...action.value },
         },
       }
-    }
     case 'set-compound-interest-inputs':
       return {
         ...state,
@@ -255,35 +202,39 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           },
         },
       }
-    case 'update-savings-goal': {
-      const priority = nextAllocationPriority(state)
+    case 'move-allocation-priority': {
+      const order = [...state.calculators.allocationOrder]
+      const currentIndex = order.indexOf(action.id)
+      const nextIndex = currentIndex + action.direction
+      if (currentIndex < 0 || nextIndex < 0 || nextIndex >= order.length) return state
+      const moved = order[currentIndex]
+      order[currentIndex] = order[nextIndex]
+      order[nextIndex] = moved
+      return {
+        ...state,
+        calculators: { ...state.calculators, allocationOrder: order },
+      }
+    }
+    case 'update-savings-goal':
       return {
         ...state,
         calculators: {
           ...state.calculators,
           savingsGoals: state.calculators.savingsGoals.map((goal) =>
-            goal.id === action.id
-              ? {
-                  ...goal,
-                  ...action.value,
-                  ...(hasSavingsAllocationChange(goal, action.value)
-                    ? { allocationEditedAt: priority }
-                    : {}),
-                }
-              : goal,
+            goal.id === action.id ? { ...goal, ...action.value } : goal,
           ),
         },
       }
-    }
     case 'add-savings-goal':
       return {
         ...state,
         calculators: {
           ...state.calculators,
-          savingsGoals: [
-            ...state.calculators.savingsGoals,
-            { ...action.value, allocationEditedAt: nextAllocationPriority(state) },
+          allocationOrder: [
+            ...state.calculators.allocationOrder,
+            savingsAllocationId(action.value.id),
           ],
+          savingsGoals: [...state.calculators.savingsGoals, action.value],
         },
       }
     case 'delete-savings-goal':
@@ -291,6 +242,9 @@ function reducer(state: FinanceData, action: Action): FinanceData {
         ...state,
         calculators: {
           ...state.calculators,
+          allocationOrder: state.calculators.allocationOrder.filter(
+            (allocationId) => allocationId !== savingsAllocationId(action.id),
+          ),
           savingsGoals: state.calculators.savingsGoals
             .filter((goal) => goal.id !== action.id)
             .map((goal, index) => ({ ...goal, sortOrder: index })),
@@ -364,6 +318,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'set-compound-interest-inputs', value }),
       setHourlyIncomeInputs: (value) => dispatch({ type: 'set-hourly-income-inputs', value }),
       setBudgetConstraints: (value) => dispatch({ type: 'set-budget-constraints', value }),
+      moveAllocationPriority: (allocationId, direction) =>
+        dispatch({ type: 'move-allocation-priority', id: allocationId, direction }),
       updateSavingsGoal: (goalId, value) =>
         dispatch({ type: 'update-savings-goal', id: goalId, value }),
       addSavingsGoal: () =>

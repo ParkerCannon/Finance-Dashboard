@@ -27,7 +27,13 @@ export function Dashboard() {
   const summary = calculateEmergencyFund(data)
   const incomeTarget = (summary.incomeLowTarget + summary.incomeHighTarget) / 2
   const primaryTarget = summary.expensesTarget > 0 ? summary.expensesTarget : incomeTarget
-  const goals = [...data.calculators.savingsGoals].sort((a, b) => a.sortOrder - b.sortOrder)
+  const allocationIndex = (goalId: string): number => {
+    const index = data.calculators.allocationOrder.indexOf(savingsAllocationId(goalId))
+    return index < 0 ? Number.MAX_SAFE_INTEGER : index
+  }
+  const goals = [...data.calculators.savingsGoals].sort(
+    (a, b) => allocationIndex(a.id) - allocationIndex(b.id) || a.sortOrder - b.sortOrder,
+  )
   const targetMonths = data.emergencyFund.targetMonths
   const emergencyProgress = targetMonths > 0 ? summary.monthsCovered / targetMonths : 0
 
@@ -59,86 +65,88 @@ export function Dashboard() {
         />
       </div>
 
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <span className="eyebrow">Goals</span>
-            <h2>Savings goals</h2>
-          </div>
-          <Link className="text-link" to="/calculators/discretionary-savings">
-            Manage savings goals →
-          </Link>
-        </div>
-
-        {goals.length === 0 ? (
-          <p className="muted">
-            No savings goals yet. Add one in the discretionary savings calculator to see its
-            progress here.
-          </p>
-        ) : null}
-
-        <div className="dashboard-goals">
-          {goals.map((goal) => {
-            const goalAllocation = allocation.byId[savingsAllocationId(goal.id)]
-            const monthlyContribution = goalAllocation?.effective ?? 0
-            const projection = calculateSavingsGoal({
-              ...goal,
-              monthlyContribution,
-            })
-
-            return (
-              <article className="dashboard-goal-card" key={goal.id}>
-                <div className="dashboard-goal-heading">
-                  <strong>{goal.goalName || 'Savings goal'}</strong>
-                  <span>{formatCurrency(monthlyContribution)}/mo allocated</span>
-                </div>
-                <ProgressBar
-                  label="Goal progress"
-                  value={goal.targetAmount > 0 ? goal.currentSavings / goal.targetAmount : 0}
-                />
-                <div className="dashboard-goal-meta">
-                  <span>
-                    {formatCurrency(goal.currentSavings)} of {formatCurrency(goal.targetAmount)}
-                  </span>
-                  <span>Timeline: {formatDuration(projection.monthsToGoal)}</span>
-                  <span>{formatDate(projection.payoffDate ?? '')}</span>
-                </div>
-              </article>
-            )
-          })}
-
-          <article className="dashboard-goal-card emergency-fund-goal">
-            <div className="dashboard-goal-heading">
-              <strong>Emergency fund</strong>
-              <span>{formatCurrency(summary.currentSavings)} saved</span>
+      <div className="two-column-grid dashboard-overview-grid">
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <span className="eyebrow">Goals</span>
+              <h2>Savings goals</h2>
             </div>
-            <ProgressBar label="Emergency fund progress" value={emergencyProgress} />
-            <div className="dashboard-goal-meta">
-              <span>Target: {formatCurrency(primaryTarget)}</span>
-              <span>
-                Timeline: {formatNumber(summary.monthsCovered)} / {formatNumber(targetMonths)}{' '}
-                months covered
-              </span>
-              <Link className="text-link" to="/emergency-fund">
-                Open planner →
-              </Link>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <span className="eyebrow">Spending</span>
-            <h2>Category breakdown</h2>
+            <Link className="text-link" to="/calculators/discretionary-savings">
+              Manage savings goals →
+            </Link>
           </div>
-          <Link className="text-link" to="/expenses">
-            Manage expenses →
-          </Link>
-        </div>
-        <SpendingChart items={summary.categoryBreakdown} />
-      </section>
+
+          {goals.length === 0 ? (
+            <p className="muted">
+              No savings goals yet. Add one in the discretionary savings calculator to see its
+              progress here.
+            </p>
+          ) : null}
+
+          <ol className="dashboard-goals">
+            {goals.map((goal) => {
+              const goalAllocation = allocation.byId[savingsAllocationId(goal.id)]
+              const monthlyContribution = goalAllocation?.effective ?? 0
+              const projection = calculateSavingsGoal({
+                ...goal,
+                monthlyContribution,
+              })
+
+              return (
+                <li className="dashboard-goal-row" key={goal.id}>
+                  <div className="dashboard-goal-heading">
+                    <strong>{goal.goalName || 'Savings goal'}</strong>
+                    <span>{formatCurrency(monthlyContribution)}/mo allocated</span>
+                  </div>
+                  <ProgressBar
+                    label="Goal progress"
+                    value={goal.targetAmount > 0 ? goal.currentSavings / goal.targetAmount : 0}
+                  />
+                  <div className="dashboard-goal-meta">
+                    <span>
+                      {formatCurrency(goal.currentSavings)} of {formatCurrency(goal.targetAmount)}
+                    </span>
+                    <span>Timeline: {formatDuration(projection.monthsToGoal)}</span>
+                    <span>{formatDate(projection.payoffDate ?? '')}</span>
+                  </div>
+                </li>
+              )
+            })}
+
+            <li className="dashboard-goal-row emergency-fund-goal">
+              <div className="dashboard-goal-heading">
+                <strong>Emergency fund</strong>
+                <span>{formatCurrency(summary.currentSavings)} saved</span>
+              </div>
+              <ProgressBar label="Emergency fund progress" value={emergencyProgress} />
+              <div className="dashboard-goal-meta">
+                <span>Target: {formatCurrency(primaryTarget)}</span>
+                <span>
+                  Timeline: {formatNumber(summary.monthsCovered)} / {formatNumber(targetMonths)}{' '}
+                  months covered
+                </span>
+                <Link className="text-link" to="/emergency-fund">
+                  Open planner →
+                </Link>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <span className="eyebrow">Spending</span>
+              <h2>Category breakdown</h2>
+            </div>
+            <Link className="text-link" to="/expenses">
+              Manage expenses →
+            </Link>
+          </div>
+          <SpendingChart items={summary.categoryBreakdown} />
+        </section>
+      </div>
 
       <section className="panel">
         <div className="panel-header">

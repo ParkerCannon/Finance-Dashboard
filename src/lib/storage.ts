@@ -11,10 +11,19 @@ import type {
   SavingsGoal,
   SurplusInputMode,
 } from '../types/finance'
+import { savingsAllocationId } from './calculations'
 import { id } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
-export const DATA_VERSION = 4
+export const DATA_VERSION = 5
+
+const LOAN_ALLOCATION_ID = 'loan'
+const MORTGAGE_ALLOCATION_ID = 'mortgage'
+const LEGACY_ALLOCATION_PRIORITY = {
+  loan: 3,
+  mortgage: 2,
+  savings: 0,
+}
 
 function todayInputValue(): string {
   const now = new Date()
@@ -37,7 +46,6 @@ export function createSavingsGoal(index: number, overrides: Partial<SavingsGoal>
   return {
     id: id(),
     sortOrder: index,
-    allocationEditedAt: index,
     goalName: `Savings goal ${index + 1}`,
     targetAmount: 5000,
     currentSavings: 0,
@@ -73,6 +81,8 @@ export function createDefaultData(): FinanceData {
     sortOrder: index,
   }))
 
+  const defaultSavingsGoal = createSavingsGoal(0, { goalName: 'Savings goal' })
+
   return {
     version: DATA_VERSION,
     income: {
@@ -93,6 +103,11 @@ export function createDefaultData(): FinanceData {
       budgetConstraints: {
         enabled: true,
       },
+      allocationOrder: [
+        LOAN_ALLOCATION_ID,
+        MORTGAGE_ALLOCATION_ID,
+        savingsAllocationId(defaultSavingsGoal.id),
+      ],
       loan: {
         view: 'budget',
         inputs: {
@@ -104,7 +119,6 @@ export function createDefaultData(): FinanceData {
         },
         budgetExtraPrincipal: null,
         budgetExtraPrincipalMode: 'amount',
-        allocationEditedAt: 3,
       },
       mortgage: {
         view: 'budget',
@@ -121,7 +135,6 @@ export function createDefaultData(): FinanceData {
         },
         budgetExtraPrincipal: null,
         budgetExtraPrincipalMode: 'amount',
-        allocationEditedAt: 2,
       },
       compoundInterest: {
         initialDeposit: 1000,
@@ -141,7 +154,7 @@ export function createDefaultData(): FinanceData {
         bonus: 0,
         taxPercent: 0,
       },
-      savingsGoals: [createSavingsGoal(0, { goalName: 'Savings goal' })],
+      savingsGoals: [defaultSavingsGoal],
     },
   }
 }
@@ -184,7 +197,7 @@ function employmentTypeOr(value: unknown): EmploymentType {
   return value === 'part-time' ? 'part-time' : 'full-time'
 }
 
-function allocationPriorityOr(value: unknown, fallback: number): number {
+function legacyAllocationPriorityOr(value: unknown, fallback: number): number {
   return Math.max(0, Math.floor(numberOrDefault(value, fallback)))
 }
 
@@ -192,12 +205,91 @@ function weeksWorkedOr(value: unknown, fallback: number): number {
   return Math.min(52, Math.max(0, numberOrDefault(value, fallback)))
 }
 
+function recordOrEmpty(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+}
+
+function sortedSavingsGoals(goals: SavingsGoal[]): SavingsGoal[] {
+  return [...goals].sort((a, b) => a.sortOrder - b.sortOrder)
+}
+
+function defaultAllocationIds(goals: SavingsGoal[]): string[] {
+  return [
+    LOAN_ALLOCATION_ID,
+    MORTGAGE_ALLOCATION_ID,
+    ...sortedSavingsGoals(goals).map((goal) => savingsAllocationId(goal.id)),
+  ]
+}
+
+function normalizeAllocationOrder(
+  value: unknown,
+  goals: SavingsGoal[],
+  fallbacks: string[],
+): string[] {
+  const validIds = new Set(defaultAllocationIds(goals))
+  const order: string[] = []
+  const add = (candidate: unknown) => {
+    if (
+      typeof candidate === 'string' &&
+      validIds.has(candidate) &&
+      !order.includes(candidate)
+    ) {
+      order.push(candidate)
+    }
+  }
+  if (Array.isArray(value)) value.forEach(add)
+  fallbacks.forEach(add)
+  defaultAllocationIds(goals).forEach(add)
+  return order
+}
+
+function migrateAllocationOrder(value: unknown, goals: SavingsGoal[]): string[] {
+  const raw = recordOrEmpty(value)
+  const loan = recordOrEmpty(raw.loan)
+  const mortgage = recordOrEmpty(raw.mortgage)
+  const legacyGoals = Array.isArray(raw.savingsGoals)
+    ? raw.savingsGoals
+    : raw.savingsGoal
+      ? [raw.savingsGoal]
+      : []
+  const defaults = defaultAllocationIds(goals)
+  const entries = [
+    {
+      id: LOAN_ALLOCATION_ID,
+      priority: legacyAllocationPriorityOr(
+        loan.allocationEditedAt,
+        LEGACY_ALLOCATION_PRIORITY.loan,
+      ),
+    },
+    {
+      id: MORTGAGE_ALLOCATION_ID,
+      priority: legacyAllocationPriorityOr(
+        mortgage.allocationEditedAt,
+        LEGACY_ALLOCATION_PRIORITY.mortgage,
+      ),
+    },
+    ...goals.map((goal, index) => ({
+      id: savingsAllocationId(goal.id),
+      priority: legacyAllocationPriorityOr(
+        recordOrEmpty(legacyGoals[index]).allocationEditedAt,
+        LEGACY_ALLOCATION_PRIORITY.savings,
+      ),
+    })),
+  ]
+
+  return entries
+    .sort(
+      (a, b) =>
+        b.priority - a.priority || defaults.indexOf(a.id) - defaults.indexOf(b.id),
+    )
+    .map((entry) => entry.id)
+}
+
 function normalizeSavingsGoal(value: unknown, fallback: SavingsGoal, index: number): SavingsGoal {
   const raw = (value ?? {}) as Partial<SavingsGoal>
   return {
     id: typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : id(),
     sortOrder: numberOrDefault(raw.sortOrder, index),
-    allocationEditedAt: allocationPriorityOr(raw.allocationEditedAt, fallback.allocationEditedAt),
     goalName: stringOr(raw.goalName, fallback.goalName),
     targetAmount: numberOrDefault(raw.targetAmount, fallback.targetAmount),
     currentSavings: numberOrZero(raw.currentSavings),
@@ -247,6 +339,7 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
           ? defaults.budgetConstraints.enabled
           : Boolean(raw.budgetConstraints.enabled),
     },
+    allocationOrder: defaults.allocationOrder,
     loan: {
       view: payoffViewOr(loan?.view),
       inputs: {
@@ -258,10 +351,6 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
       },
       budgetExtraPrincipal: loan ? numberOrNull(loan.budgetExtraPrincipal) : null,
       budgetExtraPrincipalMode: surplusInputModeOr(loan?.budgetExtraPrincipalMode),
-      allocationEditedAt: allocationPriorityOr(
-        loan?.allocationEditedAt,
-        defaults.loan.allocationEditedAt,
-      ),
     },
     mortgage: {
       view: payoffViewOr(mortgage?.view),
@@ -278,10 +367,6 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
       },
       budgetExtraPrincipal: mortgage ? numberOrNull(mortgage.budgetExtraPrincipal) : null,
       budgetExtraPrincipalMode: surplusInputModeOr(mortgage?.budgetExtraPrincipalMode),
-      allocationEditedAt: allocationPriorityOr(
-        mortgage?.allocationEditedAt,
-        defaults.mortgage.allocationEditedAt,
-      ),
     },
     compoundInterest: {
       initialDeposit: numberOrZero(compound?.initialDeposit),
@@ -357,6 +442,17 @@ export function normalizeData(value: unknown): FinanceData {
       notes: typeof expense.notes === 'string' ? expense.notes : undefined,
     }))
 
+  const calculators = normalizeCalculators(raw.calculators, defaults.calculators)
+  const rawCalculators = recordOrEmpty(raw.calculators)
+  const allocationOrder =
+    numberOrZero(raw.version) < DATA_VERSION
+      ? migrateAllocationOrder(rawCalculators, calculators.savingsGoals)
+      : normalizeAllocationOrder(
+          rawCalculators.allocationOrder,
+          calculators.savingsGoals,
+          calculators.allocationOrder,
+        )
+
   return {
     version: DATA_VERSION,
     income: {
@@ -373,7 +469,7 @@ export function normalizeData(value: unknown): FinanceData {
       currentSavings: numberOrZero(raw.emergencyFund?.currentSavings),
       fixedExpenses,
     },
-    calculators: normalizeCalculators(raw.calculators, defaults.calculators),
+    calculators: { ...calculators, allocationOrder },
   }
 }
 

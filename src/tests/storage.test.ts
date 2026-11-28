@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { createDefaultData, DATA_VERSION, normalizeData } from '../lib/storage'
+import {
+  createDefaultData,
+  createSavingsGoal,
+  DATA_VERSION,
+  normalizeData,
+} from '../lib/storage'
+import { savingsAllocationId } from '../lib/calculations'
 
 describe('stored calculator settings', () => {
   it('migrates saved data without calculator settings', () => {
@@ -18,28 +24,32 @@ describe('stored calculator settings', () => {
     }
 
     const data = normalizeData(legacy)
+    const goal = data.calculators.savingsGoals[0]
 
     expect(data.version).toBe(DATA_VERSION)
     expect(data.calculators.budgetConstraints.enabled).toBe(true)
     expect(data.calculators.loan.view).toBe('budget')
     expect(data.calculators.loan.budgetExtraPrincipal).toBeNull()
     expect(data.calculators.loan.budgetExtraPrincipalMode).toBe('amount')
-    expect(data.calculators.loan.allocationEditedAt).toBe(3)
     expect(data.calculators.loan.inputs.principal).toBe(10000)
     expect(data.calculators.mortgage.view).toBe('budget')
-    expect(data.calculators.mortgage.allocationEditedAt).toBe(2)
     expect(data.calculators.mortgage.budgetExtraPrincipalMode).toBe('amount')
     expect(data.calculators.savingsGoals).toHaveLength(1)
-    expect(data.calculators.savingsGoals[0].useRemainingIncome).toBe(true)
-    expect(data.calculators.savingsGoals[0].monthlyContribution).toBe(0)
-    expect(data.calculators.savingsGoals[0].monthlyContributionPercent).toBe(100)
-    expect(data.calculators.savingsGoals[0].contributionMode).toBe('amount')
-    expect(data.calculators.savingsGoals[0].id).toBeTruthy()
-    expect(data.calculators.savingsGoals[0].sortOrder).toBe(0)
-    expect(data.calculators.savingsGoals[0].allocationEditedAt).toBe(0)
+    expect(goal.useRemainingIncome).toBe(true)
+    expect(goal.monthlyContribution).toBe(0)
+    expect(goal.monthlyContributionPercent).toBe(100)
+    expect(goal.contributionMode).toBe('amount')
+    expect(goal.id).toBeTruthy()
+    expect(goal.sortOrder).toBe(0)
+    expect(data.calculators.allocationOrder).toEqual([
+      'loan',
+      'mortgage',
+      savingsAllocationId(goal.id),
+    ])
+    expect(goal).not.toHaveProperty('allocationEditedAt')
   })
 
-  it('preserves calculator inputs and view selections across normalization', () => {
+  it('preserves calculator inputs, view selections, and global allocation order', () => {
     const original = createDefaultData()
     original.calculators.budgetConstraints.enabled = false
     original.calculators.loan.view = 'manual'
@@ -52,7 +62,6 @@ describe('stored calculator settings', () => {
       {
         id: 'goal-vacation',
         sortOrder: 0,
-        allocationEditedAt: 9,
         goalName: 'Vacation',
         targetAmount: 8000,
         currentSavings: 1500,
@@ -71,6 +80,12 @@ describe('stored calculator settings', () => {
         monthlyContribution: 500,
       },
     ]
+    original.calculators.allocationOrder = [
+      savingsAllocationId('goal-roof'),
+      'mortgage',
+      savingsAllocationId('goal-vacation'),
+      'loan',
+    ]
 
     const data = normalizeData(JSON.parse(JSON.stringify(original)))
 
@@ -85,6 +100,12 @@ describe('stored calculator settings', () => {
     expect(data.calculators.savingsGoals[0]).toEqual(original.calculators.savingsGoals[0])
     expect(data.calculators.savingsGoals[1].goalName).toBe('New roof')
     expect(data.calculators.savingsGoals[1].monthlyContribution).toBe(500)
+    expect(data.calculators.allocationOrder).toEqual([
+      savingsAllocationId('goal-roof'),
+      'mortgage',
+      savingsAllocationId('goal-vacation'),
+      'loan',
+    ])
   })
 
   it('migrates a legacy single savings goal into the goals array', () => {
@@ -113,6 +134,11 @@ describe('stored calculator settings', () => {
     expect(data.calculators.savingsGoals[0].monthlyContributionPercent).toBe(20)
     expect(data.calculators.savingsGoals[0].contributionMode).toBe('percent')
     expect(data.calculators.savingsGoals[0].id).toBeTruthy()
+    expect(data.calculators.allocationOrder).toEqual([
+      'loan',
+      'mortgage',
+      savingsAllocationId(data.calculators.savingsGoals[0].id),
+    ])
   })
 
   it('preserves explicit zero values and an empty goals array instead of replacing them', () => {
@@ -128,22 +154,55 @@ describe('stored calculator settings', () => {
     expect(data.calculators.loan.inputs.principal).toBe(0)
     expect(data.calculators.hourlyIncome.hourlyRate).toBe(0)
     expect(data.calculators.savingsGoals).toHaveLength(0)
+    expect(data.calculators.allocationOrder).toEqual(['loan', 'mortgage'])
   })
 
-  it('migrates v3 allocation priorities and clamps stored work weeks to 52', () => {
+  it('appends new savings goals to the global allocation order', () => {
+    const original = createDefaultData()
+    const newGoal = createSavingsGoal(1, { id: 'goal-new' })
+    original.calculators.savingsGoals.push(newGoal)
+
+    const data = normalizeData(JSON.parse(JSON.stringify(original)))
+
+    expect(data.calculators.allocationOrder.at(-1)).toBe(savingsAllocationId('goal-new'))
+  })
+
+  it('migrates v4 allocation priority stamps once and clamps stored work weeks to 52', () => {
     const legacy = JSON.parse(JSON.stringify(createDefaultData()))
-    legacy.version = 3
+    legacy.version = 4
     legacy.calculators.loan.allocationEditedAt = 0
     delete legacy.calculators.mortgage.allocationEditedAt
-    delete legacy.calculators.savingsGoals[0].allocationEditedAt
+    legacy.calculators.savingsGoals[0].allocationEditedAt = 7
     legacy.calculators.hourlyIncome.weeksWorked = 60
+    const goalId = legacy.calculators.savingsGoals[0].id as string
 
     const data = normalizeData(legacy)
 
     expect(data.version).toBe(DATA_VERSION)
-    expect(data.calculators.loan.allocationEditedAt).toBe(0)
-    expect(data.calculators.mortgage.allocationEditedAt).toBe(2)
-    expect(data.calculators.savingsGoals[0].allocationEditedAt).toBe(0)
+    expect(data.calculators.allocationOrder).toEqual([
+      savingsAllocationId(goalId),
+      'mortgage',
+      'loan',
+    ])
+    expect(data.calculators.loan).not.toHaveProperty('allocationEditedAt')
+    expect(data.calculators.mortgage).not.toHaveProperty('allocationEditedAt')
+    expect(data.calculators.savingsGoals[0]).not.toHaveProperty('allocationEditedAt')
     expect(data.calculators.hourlyIncome.weeksWorked).toBe(52)
+
+    const migratedAgain = normalizeData(JSON.parse(JSON.stringify(data)))
+    expect(migratedAgain.calculators.allocationOrder).toEqual(data.calculators.allocationOrder)
+  })
+
+  it('does not reorder a v5 global order when contribution values change', () => {
+    const original = createDefaultData()
+    const order = [...original.calculators.allocationOrder]
+    original.calculators.loan.budgetExtraPrincipal = 999
+    original.calculators.mortgage.budgetExtraPrincipalMode = 'percent'
+    original.calculators.savingsGoals[0].monthlyContribution = 500
+    original.calculators.savingsGoals[0].contributionMode = 'percent'
+
+    const data = normalizeData(JSON.parse(JSON.stringify(original)))
+
+    expect(data.calculators.allocationOrder).toEqual(order)
   })
 })

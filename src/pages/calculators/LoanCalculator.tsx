@@ -149,7 +149,8 @@ export function LoanCalculator() {
               />
               {allocation.enabled && loanAllocation?.clamped ? (
                 <p className="inline-warning field-warning">
-                  Limited by other allocations. Lower another contribution to free up{' '}
+                  Limited by higher-priority allocations. Adjust the global allocation priority or
+                  lower another contribution to free up{' '}
                   {formatCurrency(loanAllocation.requested - loanAllocation.effective)}.
                 </p>
               ) : null}

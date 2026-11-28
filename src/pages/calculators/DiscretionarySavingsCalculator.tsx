@@ -234,7 +234,8 @@ function SavingsGoalCard({
         </label>
         {allocation.enabled && goalAllocation?.clamped ? (
           <p className="inline-warning field-warning full-width">
-            Limited by other allocations. Lower another contribution to free up{' '}
+            Limited by higher-priority allocations. Adjust the global allocation priority or lower
+            another contribution to free up{' '}
             {formatCurrency(goalAllocation.requested - goalAllocation.effective)}.
           </p>
         ) : null}
