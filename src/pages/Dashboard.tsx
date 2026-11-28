@@ -1,8 +1,10 @@
+import type { KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ProgressBar } from '../components/ProgressBar'
 import { SpendingChart } from '../components/SpendingChart'
 import { SummaryCard } from '../components/SummaryCard'
 import { useBudgetAllocation } from '../hooks/useBudgetAllocation'
+import { useDragReorder } from '../hooks/useDragReorder'
 import { useFinance } from '../hooks/useFinance'
 import {
   calculateEmergencyFund,
@@ -22,7 +24,7 @@ function formatDuration(months: number | null): string {
 }
 
 export function Dashboard() {
-  const { data } = useFinance()
+  const { data, reorderSavingsAllocation } = useFinance()
   const allocation = useBudgetAllocation()
   const summary = calculateEmergencyFund(data)
   const incomeTarget = (summary.incomeLowTarget + summary.incomeHighTarget) / 2
@@ -34,6 +36,22 @@ export function Dashboard() {
   const goals = [...data.calculators.savingsGoals].sort(
     (a, b) => allocationIndex(a.id) - allocationIndex(b.id) || a.sortOrder - b.sortOrder,
   )
+  const goalIds = goals.map((goal) => savingsAllocationId(goal.id))
+  const goalDrag = useDragReorder({
+    onReorder: (allocationId, targetIndex) =>
+      reorderSavingsAllocation(allocationId, targetIndex),
+  })
+
+  function handleGoalKeyDown(
+    event: KeyboardEvent<HTMLLIElement>,
+    allocationId: string,
+    index: number,
+  ) {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+    event.preventDefault()
+    reorderSavingsAllocation(allocationId, index + (event.key === 'ArrowDown' ? 1 : -1))
+  }
+
   const targetMonths = data.emergencyFund.targetMonths
   const emergencyProgress = targetMonths > 0 ? summary.monthsCovered / targetMonths : 0
 
@@ -94,7 +112,25 @@ export function Dashboard() {
               })
 
               return (
-                <li className="dashboard-goal-row" key={goal.id}>
+                <li
+                  className={`${goalDrag.itemClass(savingsAllocationId(goal.id))} dashboard-goal-row`}
+                  key={goal.id}
+                  draggable
+                  tabIndex={0}
+                  aria-label={`${goal.goalName || 'Savings goal'}. Drag to reorder, or use arrow keys.`}
+                  title="Drag to reorder"
+                  onDragStart={(event) => goalDrag.start(event, savingsAllocationId(goal.id))}
+                  onDragOver={(event) => goalDrag.over(event, savingsAllocationId(goal.id))}
+                  onDrop={(event) => goalDrag.drop(event, goalIds)}
+                  onDragEnd={goalDrag.reset}
+                  onKeyDown={(event) =>
+                    handleGoalKeyDown(
+                      event,
+                      savingsAllocationId(goal.id),
+                      goalIds.indexOf(savingsAllocationId(goal.id)),
+                    )
+                  }
+                >
                   <div className="dashboard-goal-heading">
                     <strong>{goal.goalName || 'Savings goal'}</strong>
                     <span>{formatCurrency(monthlyContribution)}/mo allocated</span>

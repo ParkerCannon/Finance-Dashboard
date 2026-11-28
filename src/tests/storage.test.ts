@@ -5,6 +5,7 @@ import {
   DATA_VERSION,
   normalizeData,
 } from '../lib/storage'
+import { DEFAULT_CALCULATOR_ORDER } from '../lib/calculatorOrder'
 import { savingsAllocationId } from '../lib/calculations'
 
 describe('stored calculator settings', () => {
@@ -46,6 +47,7 @@ describe('stored calculator settings', () => {
       'mortgage',
       savingsAllocationId(goal.id),
     ])
+    expect(data.calculators.calculatorOrder).toEqual(DEFAULT_CALCULATOR_ORDER)
     expect(goal).not.toHaveProperty('allocationEditedAt')
   })
 
@@ -105,6 +107,21 @@ describe('stored calculator settings', () => {
       'mortgage',
       savingsAllocationId('goal-vacation'),
       'loan',
+    ])
+  })
+
+  it('preserves a saved calculator card order', () => {
+    const original = createDefaultData()
+    original.calculators.calculatorOrder = ['loan', 'compound-interest', 'mortgage']
+
+    const data = normalizeData(JSON.parse(JSON.stringify(original)))
+
+    expect(data.calculators.calculatorOrder).toEqual([
+      'loan',
+      'compound-interest',
+      'mortgage',
+      'discretionary-savings',
+      'hourly-income',
     ])
   })
 

@@ -5,7 +5,9 @@ import type {
   SurplusInputMode,
 } from '../types/finance'
 import {
+  calculateMonthlyBudget,
   percentOfBase,
+  resolveMonthlyContribution,
   roundCurrency,
   savingsAllocationId,
   surplusPercentFromAmount,
@@ -66,6 +68,28 @@ export function getAllocationEditorValue(
     value: cleanRequestValue(
       goal.contributionMode === 'percent' ? goal.monthlyContributionPercent : item.requested,
     ),
+  }
+}
+
+export function normalizeSavingsAllocations(data: FinanceData): FinanceData {
+  const remainingIncome = calculateMonthlyBudget(data).remainingIncome
+  return {
+    ...data,
+    calculators: {
+      ...data.calculators,
+      savingsGoals: data.calculators.savingsGoals.map((goal) => {
+        const contribution = resolveMonthlyContribution(goal, remainingIncome)
+        const percent =
+          goal.contributionMode === 'percent'
+            ? goal.monthlyContributionPercent
+            : percentOfBase(contribution, remainingIncome)
+        return {
+          ...goal,
+          monthlyContribution: roundCurrency(contribution),
+          monthlyContributionPercent: roundCurrency(Math.max(0, percent)),
+        }
+      }),
+    },
   }
 }
 

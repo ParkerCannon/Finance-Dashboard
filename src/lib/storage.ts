@@ -11,6 +11,7 @@ import type {
   SavingsGoal,
   SurplusInputMode,
 } from '../types/finance'
+import { DEFAULT_CALCULATOR_ORDER, normalizeCalculatorOrder } from './calculatorOrder'
 import { savingsAllocationId } from './calculations'
 import { id } from './formatters'
 
@@ -108,6 +109,7 @@ export function createDefaultData(): FinanceData {
         MORTGAGE_ALLOCATION_ID,
         savingsAllocationId(defaultSavingsGoal.id),
       ],
+      calculatorOrder: [...DEFAULT_CALCULATOR_ORDER],
       loan: {
         view: 'budget',
         inputs: {
@@ -340,6 +342,7 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
           : Boolean(raw.budgetConstraints.enabled),
     },
     allocationOrder: defaults.allocationOrder,
+    calculatorOrder: normalizeCalculatorOrder(raw.calculatorOrder),
     loan: {
       view: payoffViewOr(loan?.view),
       inputs: {

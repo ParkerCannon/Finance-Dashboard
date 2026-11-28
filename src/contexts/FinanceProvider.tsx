@@ -13,8 +13,13 @@ import type {
   SavingsGoal,
   SavingsGoalInputs,
 } from '../types/finance'
-import { applyAllocationRequestUpdate, reorderAllocationOrder } from '../lib/allocationSettings'
+import {
+  applyAllocationRequestUpdate,
+  normalizeSavingsAllocations,
+  reorderAllocationOrder,
+} from '../lib/allocationSettings'
 import { savingsAllocationId } from '../lib/calculations'
+import { reorderIds, reorderSubsetOrder } from '../lib/reorder'
 import { id } from '../lib/formatters'
 import {
   clearStoredData,
@@ -41,6 +46,7 @@ type Action =
       reassignToId?: string
     }
   | { type: 'move-category'; id: string; direction: -1 | 1 }
+  | { type: 'reorder-category'; id: string; targetIndex: number }
   | { type: 'add-expense'; value: Expense }
   | { type: 'update-expense'; id: string; value: Partial<Expense> }
   | { type: 'delete-expense'; id: string }
@@ -52,9 +58,12 @@ type Action =
   | { type: 'set-compound-interest-inputs'; value: Partial<CompoundInterestInputs> }
   | { type: 'set-hourly-income-inputs'; value: Partial<HourlyIncomeInputs> }
   | { type: 'set-budget-constraints'; value: Partial<BudgetConstraintsSettings> }
+  | { type: 'reorder-calculator'; id: string; targetIndex: number }
   | { type: 'set-allocation-request'; value: AllocationRequestUpdate }
   | { type: 'move-allocation-priority'; id: string; direction: -1 | 1 }
   | { type: 'reorder-allocation-priority'; id: string; targetIndex: number }
+  | { type: 'reorder-savings-allocation'; id: string; targetIndex: number }
+  | { type: 'normalize-savings-allocations' }
   | { type: 'update-savings-goal'; id: string; value: Partial<SavingsGoalInputs> }
   | { type: 'add-savings-goal'; value: SavingsGoal }
   | { type: 'delete-savings-goal'; id: string }
@@ -133,6 +142,22 @@ function reducer(state: FinanceData, action: Action): FinanceData {
         categories: sorted.map((category, index) => ({ ...category, sortOrder: index })),
       }
     }
+    case 'reorder-category': {
+      const sorted = [...state.categories].sort((a, b) => a.sortOrder - b.sortOrder)
+      const nextIds = reorderIds(
+        sorted.map((category) => category.id),
+        action.id,
+        action.targetIndex,
+      )
+      const sortOrderById = new Map(nextIds.map((categoryId, index) => [categoryId, index]))
+      return {
+        ...state,
+        categories: state.categories.map((category) => ({
+          ...category,
+          sortOrder: sortOrderById.get(category.id) ?? category.sortOrder,
+        })),
+      }
+    }
     case 'add-expense':
       return { ...state, expenses: [...state.expenses, action.value] }
     case 'update-expense':
@@ -206,6 +231,18 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           },
         },
       }
+    case 'reorder-calculator': {
+      const nextOrder = reorderIds(
+        state.calculators.calculatorOrder,
+        action.id,
+        action.targetIndex,
+      )
+      if (nextOrder === state.calculators.calculatorOrder) return state
+      return {
+        ...state,
+        calculators: { ...state.calculators, calculatorOrder: nextOrder },
+      }
+    }
     case 'set-allocation-request':
       return applyAllocationRequestUpdate(state, action.value)
     case 'move-allocation-priority': {
@@ -233,6 +270,37 @@ function reducer(state: FinanceData, action: Action): FinanceData {
         calculators: { ...state.calculators, allocationOrder: nextOrder },
       }
     }
+    case 'reorder-savings-allocation': {
+      const savingsIds = state.calculators.savingsGoals
+        .map((goal) => savingsAllocationId(goal.id))
+        .filter((allocationId) => state.calculators.allocationOrder.includes(allocationId))
+      const allocationOrder = reorderSubsetOrder(
+        state.calculators.allocationOrder,
+        savingsIds,
+        action.id,
+        action.targetIndex,
+      )
+      if (allocationOrder === state.calculators.allocationOrder) return state
+
+      const nextDisplayIds = [...savingsIds].sort(
+        (a, b) => allocationOrder.indexOf(a) - allocationOrder.indexOf(b),
+      )
+      const sortOrderById = new Map(nextDisplayIds.map((allocationId, index) => [allocationId, index]))
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          allocationOrder,
+          savingsGoals: state.calculators.savingsGoals.map((goal) => ({
+            ...goal,
+            sortOrder:
+              sortOrderById.get(savingsAllocationId(goal.id)) ?? goal.sortOrder,
+          })),
+        },
+      }
+    }
+    case 'normalize-savings-allocations':
+      return normalizeSavingsAllocations(state)
     case 'update-savings-goal':
       return {
         ...state,
@@ -319,6 +387,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'delete-category', id: categoryId, mode, reassignToId }),
       moveCategory: (categoryId, direction) =>
         dispatch({ type: 'move-category', id: categoryId, direction }),
+      reorderCategory: (categoryId, targetIndex) =>
+        dispatch({ type: 'reorder-category', id: categoryId, targetIndex }),
       addExpense: (expense) => dispatch({ type: 'add-expense', value: { ...expense, id: id() } }),
       updateExpense: (expenseId, expense) =>
         dispatch({ type: 'update-expense', id: expenseId, value: expense }),
@@ -336,11 +406,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'set-compound-interest-inputs', value }),
       setHourlyIncomeInputs: (value) => dispatch({ type: 'set-hourly-income-inputs', value }),
       setBudgetConstraints: (value) => dispatch({ type: 'set-budget-constraints', value }),
+      reorderCalculator: (calculatorId, targetIndex) =>
+        dispatch({ type: 'reorder-calculator', id: calculatorId, targetIndex }),
       setAllocationRequest: (update) => dispatch({ type: 'set-allocation-request', value: update }),
       moveAllocationPriority: (allocationId, direction) =>
         dispatch({ type: 'move-allocation-priority', id: allocationId, direction }),
       reorderAllocationPriority: (allocationId, targetIndex) =>
         dispatch({ type: 'reorder-allocation-priority', id: allocationId, targetIndex }),
+      reorderSavingsAllocation: (allocationId, targetIndex) =>
+        dispatch({ type: 'reorder-savings-allocation', id: allocationId, targetIndex }),
+      normalizeSavingsAllocations: () => dispatch({ type: 'normalize-savings-allocations' }),
       updateSavingsGoal: (goalId, value) =>
         dispatch({ type: 'update-savings-goal', id: goalId, value }),
       addSavingsGoal: () =>

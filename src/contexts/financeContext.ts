@@ -28,6 +28,7 @@ export interface FinanceContextValue {
     reassignToId?: string,
   ) => void
   moveCategory: (id: string, direction: -1 | 1) => void
+  reorderCategory: (id: string, targetIndex: number) => void
   addExpense: (value: Omit<Expense, 'id'>) => void
   updateExpense: (id: string, value: Partial<Expense>) => void
   deleteExpense: (id: string) => void
@@ -39,9 +40,12 @@ export interface FinanceContextValue {
   setCompoundInterestInputs: (value: Partial<CompoundInterestInputs>) => void
   setHourlyIncomeInputs: (value: Partial<HourlyIncomeInputs>) => void
   setBudgetConstraints: (value: Partial<BudgetConstraintsSettings>) => void
+  reorderCalculator: (id: string, targetIndex: number) => void
   setAllocationRequest: (update: AllocationRequestUpdate) => void
   moveAllocationPriority: (id: string, direction: -1 | 1) => void
   reorderAllocationPriority: (id: string, targetIndex: number) => void
+  reorderSavingsAllocation: (id: string, targetIndex: number) => void
+  normalizeSavingsAllocations: () => void
   updateSavingsGoal: (id: string, value: Partial<SavingsGoalInputs>) => void
   addSavingsGoal: () => void
   deleteSavingsGoal: (id: string) => void

@@ -5,6 +5,7 @@ import {
   createAllocationValueUpdate,
   formatAllocationDetail,
   getAllocationEditorValue,
+  normalizeSavingsAllocations,
   reorderAllocationOrder,
 } from '../lib/allocationSettings'
 import {
@@ -64,6 +65,42 @@ describe('allocation detail formatting', () => {
     expect(formatAllocationDetail({ ...percentItem, kind: 'amount' }, 'amount')).toBe(
       `Requested ${formatCurrency(250)}; allocated ${formatCurrency(250)}`,
     )
+  })
+})
+
+describe('savings allocation normalization', () => {
+  it('syncs stored dollars and percent without changing modes or order', () => {
+    const data = allocationData()
+    const base = data.calculators.savingsGoals[0]
+    data.calculators.savingsGoals = [
+      {
+        ...base,
+        id: 'goal-percent',
+        contributionMode: 'percent',
+        monthlyContributionPercent: 25,
+        monthlyContribution: 123,
+        useRemainingIncome: false,
+      },
+      {
+        ...base,
+        id: 'goal-amount',
+        contributionMode: 'amount',
+        monthlyContribution: 400,
+        monthlyContributionPercent: 99,
+        useRemainingIncome: false,
+      },
+    ]
+    const originalOrder = [...data.calculators.allocationOrder]
+
+    const next = normalizeSavingsAllocations(data)
+
+    expect(next.calculators.allocationOrder).toEqual(originalOrder)
+    expect(next.calculators.savingsGoals[0].contributionMode).toBe('percent')
+    expect(next.calculators.savingsGoals[0].monthlyContribution).toBe(250)
+    expect(next.calculators.savingsGoals[0].monthlyContributionPercent).toBe(25)
+    expect(next.calculators.savingsGoals[1].contributionMode).toBe('amount')
+    expect(next.calculators.savingsGoals[1].monthlyContribution).toBe(400)
+    expect(next.calculators.savingsGoals[1].monthlyContributionPercent).toBe(40)
   })
 })
 

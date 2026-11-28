@@ -1529,6 +1529,70 @@ textarea {
   transition: width 0.2s ease;
 }
 
+.drag-reorder-item {
+  position: relative;
+}
+
+.drag-reorder-item[draggable='true'] {
+  cursor: grab;
+}
+
+.drag-reorder-item[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.drag-reorder-item.drag-reorder-dragging {
+  opacity: 0.45;
+}
+
+.drag-reorder-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.drag-reorder-item.drop-before::before,
+.drag-reorder-item.drop-after::after {
+  position: absolute;
+  z-index: 5;
+  border-radius: 2px;
+  background: var(--primary);
+  content: '';
+}
+
+.calculator-grid .drag-reorder-item.drop-before::before,
+.calculator-grid .drag-reorder-item.drop-after::after,
+.category-grid .drag-reorder-item.drop-before::before,
+.category-grid .drag-reorder-item.drop-after::after {
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+}
+
+.calculator-grid .drag-reorder-item.drop-before::before,
+.category-grid .drag-reorder-item.drop-before::before {
+  left: -9px;
+}
+
+.calculator-grid .drag-reorder-item.drop-after::after,
+.category-grid .drag-reorder-item.drop-after::after {
+  right: -9px;
+}
+
+.dashboard-goals .drag-reorder-item.drop-before::before,
+.dashboard-goals .drag-reorder-item.drop-after::after {
+  right: 8px;
+  left: 8px;
+  height: 2px;
+}
+
+.dashboard-goals .drag-reorder-item.drop-before::before {
+  top: -5px;
+}
+
+.dashboard-goals .drag-reorder-item.drop-after::after {
+  bottom: -5px;
+}
+
 .allocation-summary {
   margin-top: 18px;
 }

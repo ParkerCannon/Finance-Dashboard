@@ -1,9 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { CategoryPieChart, type CategorySpendSlice } from '../components/CategoryPieChart'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { MathTextArea } from '../components/MathTextArea'
 import { MathTextInput } from '../components/MathTextInput'
 import { Modal } from '../components/Modal'
+import { useDragReorder } from '../hooks/useDragReorder'
 import { useFinance } from '../hooks/useFinance'
 import { useMonthlyBudget } from '../hooks/useMonthlyBudget'
 import { FREQUENCY_LABELS, normalizeToMonthly } from '../lib/calculations'
@@ -55,6 +56,7 @@ export function Expenses() {
     updateCategory,
     deleteCategory,
     moveCategory,
+    reorderCategory,
     addExpense,
     updateExpense,
     deleteExpense,
@@ -74,6 +76,23 @@ export function Expenses() {
     () => [...data.categories].sort((a, b) => a.sortOrder - b.sortOrder),
     [data.categories],
   )
+
+  const categoryDrag = useDragReorder({
+    axis: 'horizontal',
+    onReorder: (id, targetIndex) => reorderCategory(id, targetIndex),
+  })
+
+  function handleCategoryKeyDown(
+    event: KeyboardEvent<HTMLElement>,
+    categoryId: string,
+    index: number,
+  ) {
+    const moveLeft = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+    const moveRight = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+    if (!moveLeft && !moveRight) return
+    event.preventDefault()
+    reorderCategory(categoryId, index + (moveRight ? 1 : -1))
+  }
 
   const expensesByCategory = useMemo(() => {
     const groups = new Map<string, Expense[]>()
@@ -278,12 +297,26 @@ export function Expenses() {
               const expenses = expensesByCategory.get(category.id) ?? []
               return (
                 <article
-                  className={`category-card expense-category-card${
+                  className={`${categoryDrag.itemClass(category.id)} category-card expense-category-card${
                     activeSpendCategoryId === category.id ? ' chart-active' : ''
                   }`}
                   key={category.id}
+                  draggable
+                  tabIndex={0}
+                  aria-label={`${category.name} category. Drag to reorder, or use arrow keys.`}
+                  title="Drag to reorder"
                   onMouseEnter={() => setActiveSpendCategoryId(category.id)}
                   onMouseLeave={() => setActiveSpendCategoryId(null)}
+                  onDragStart={(event) => categoryDrag.start(event, category.id, true)}
+                  onDragOver={(event) => categoryDrag.over(event, category.id)}
+                  onDrop={(event) =>
+                    categoryDrag.drop(
+                      event,
+                      sortedCategories.map((item) => item.id),
+                    )
+                  }
+                  onDragEnd={categoryDrag.reset}
+                  onKeyDown={(event) => handleCategoryKeyDown(event, category.id, index)}
                 >
                   <div className="category-card-head">
                     <span className="color-dot" style={{ backgroundColor: category.color }} />
