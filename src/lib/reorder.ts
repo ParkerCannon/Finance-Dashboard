@@ -9,6 +9,26 @@ export function reorderIds(order: string[], id: string, targetIndex: number): st
   return next
 }
 
+export function replaceSubsetOrder(
+  order: string[],
+  subsetIds: string[],
+  nextSubsetIds: string[],
+): string[] {
+  const positions = subsetIds
+    .map((subsetId) => order.indexOf(subsetId))
+    .filter((position) => position >= 0)
+    .sort((a, b) => a - b)
+  if (positions.length !== subsetIds.length || nextSubsetIds.length !== subsetIds.length) {
+    return order
+  }
+
+  const next = [...order]
+  positions.forEach((position, index) => {
+    next[position] = nextSubsetIds[index]
+  })
+  return next
+}
+
 export function reorderSubsetOrder(
   order: string[],
   subsetIds: string[],

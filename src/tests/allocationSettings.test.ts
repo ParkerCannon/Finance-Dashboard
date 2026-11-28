@@ -3,8 +3,10 @@ import {
   applyAllocationRequestUpdate,
   createAllocationModeUpdate,
   createAllocationValueUpdate,
+  createSavingsPairUpdate,
   formatAllocationDetail,
   getAllocationEditorValue,
+  getSavingsAllocationPair,
   normalizeSavingsAllocations,
   reorderAllocationOrder,
 } from '../lib/allocationSettings'
@@ -101,6 +103,57 @@ describe('savings allocation normalization', () => {
     expect(next.calculators.savingsGoals[1].contributionMode).toBe('amount')
     expect(next.calculators.savingsGoals[1].monthlyContribution).toBe(400)
     expect(next.calculators.savingsGoals[1].monthlyContributionPercent).toBe(40)
+  })
+})
+
+describe('savings allocation pairs', () => {
+  it('exposes dollars and percent together for each savings goal', () => {
+    const data = allocationData()
+    const goal = data.calculators.savingsGoals[0]
+    goal.contributionMode = 'percent'
+    goal.monthlyContributionPercent = 25
+    goal.monthlyContribution = 123
+
+    const pair = getSavingsAllocationPair(data, savingsAllocationId(goal.id))
+
+    expect(pair).toEqual({
+      goalId: goal.id,
+      mode: 'percent',
+      amount: 123,
+      percent: 25,
+    })
+
+    const normalized = normalizeSavingsAllocations(data)
+    expect(getSavingsAllocationPair(normalized, savingsAllocationId(goal.id))).toEqual({
+      goalId: goal.id,
+      mode: 'percent',
+      amount: 250,
+      percent: 25,
+    })
+  })
+
+  it('keeps both values in sync when the paired field is edited', () => {
+    const data = allocationData()
+    const goal = data.calculators.savingsGoals[0]
+    goal.contributionMode = 'amount'
+    goal.monthlyContribution = 200
+    goal.monthlyContributionPercent = 99
+
+    const update = createSavingsPairUpdate(
+      data,
+      savingsAllocationId(goal.id),
+      'percent',
+      40,
+      1000,
+    )
+
+    expect(update?.goalId).toBe(goal.id)
+    expect(update?.patch).toEqual({
+      contributionMode: 'amount',
+      useRemainingIncome: false,
+      monthlyContribution: 400,
+      monthlyContributionPercent: 40,
+    })
   })
 })
 

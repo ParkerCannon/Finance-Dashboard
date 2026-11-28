@@ -1766,6 +1766,11 @@ textarea {
   gap: 8px;
 }
 
+.allocation-fields {
+  display: flex;
+  gap: 6px;
+}
+
 .allocation-mode-toggle.view-toggle {
   padding: 3px;
   border-radius: 9px;
@@ -2177,6 +2182,11 @@ textarea {
 
   .allocation-mode-toggle.view-toggle {
     width: auto;
+  }
+
+  .allocation-fields {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .allocation-amount-field {

@@ -13,6 +13,7 @@ import type {
 } from '../types/finance'
 import { DEFAULT_CALCULATOR_ORDER, normalizeCalculatorOrder } from './calculatorOrder'
 import { savingsAllocationId } from './calculations'
+import { EMERGENCY_FUND_GOAL_ID, normalizeDashboardGoalOrder } from './dashboardOrder'
 import { id } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
@@ -110,6 +111,7 @@ export function createDefaultData(): FinanceData {
         savingsAllocationId(defaultSavingsGoal.id),
       ],
       calculatorOrder: [...DEFAULT_CALCULATOR_ORDER],
+      dashboardGoalOrder: [savingsAllocationId(defaultSavingsGoal.id), EMERGENCY_FUND_GOAL_ID],
       loan: {
         view: 'budget',
         inputs: {
@@ -343,6 +345,9 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
     },
     allocationOrder: defaults.allocationOrder,
     calculatorOrder: normalizeCalculatorOrder(raw.calculatorOrder),
+    dashboardGoalOrder: Array.isArray(raw.dashboardGoalOrder)
+      ? [...raw.dashboardGoalOrder]
+      : [...defaults.dashboardGoalOrder],
     loan: {
       view: payoffViewOr(loan?.view),
       inputs: {
@@ -472,7 +477,15 @@ export function normalizeData(value: unknown): FinanceData {
       currentSavings: numberOrZero(raw.emergencyFund?.currentSavings),
       fixedExpenses,
     },
-    calculators: { ...calculators, allocationOrder },
+    calculators: {
+      ...calculators,
+      allocationOrder,
+      dashboardGoalOrder: normalizeDashboardGoalOrder(
+        calculators.dashboardGoalOrder,
+        calculators.savingsGoals,
+        allocationOrder,
+      ),
+    },
   }
 }
 
