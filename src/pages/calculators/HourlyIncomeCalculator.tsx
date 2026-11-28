@@ -78,8 +78,11 @@ export function HourlyIncomeCalculator() {
             label="Weeks worked per year"
             suffix="weeks"
             step={1}
+            min={0}
+            max={52}
             value={inputs.weeksWorked}
             onChange={(value) => set('weeksWorked', value)}
+            hint="Capped at 52 weeks per year."
           />
           <NumberField
             label="Overtime hours per week"

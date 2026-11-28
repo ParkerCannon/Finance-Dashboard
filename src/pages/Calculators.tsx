@@ -59,8 +59,8 @@ export function Calculators() {
             Constrain payoff and savings contributions to Remaining income
             <small>
               When enabled, loan surplus, mortgage surplus, and every savings goal share the
-              Remaining income from the Expenses pie chart. Requests are capped fairly instead of
-              overwriting each other.
+              Remaining income from the Expenses pie chart. The most recently edited
+              contribution claims its dollars first; later requests are capped at what remains.
             </small>
           </span>
         </label>

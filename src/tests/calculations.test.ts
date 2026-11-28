@@ -312,6 +312,32 @@ describe('hourly income calculator', () => {
     expect(fullTime.grossAnnual).toBe(52000)
     expect(partTime.grossAnnual).toBe(26000)
   })
+
+  it('caps worked weeks at 52 in the calculation', () => {
+    const capped = calculateHourlyIncome({
+      hourlyRate: 25,
+      employmentType: 'full-time',
+      hoursPerWeek: 40,
+      weeksWorked: 60,
+      overtimeHoursPerWeek: 0,
+      overtimeMultiplier: 1.5,
+      bonus: 0,
+      taxPercent: 0,
+    })
+    const maximum = calculateHourlyIncome({
+      hourlyRate: 25,
+      employmentType: 'full-time',
+      hoursPerWeek: 40,
+      weeksWorked: 52,
+      overtimeHoursPerWeek: 0,
+      overtimeMultiplier: 1.5,
+      bonus: 0,
+      taxPercent: 0,
+    })
+
+    expect(capped.grossAnnual).toBe(maximum.grossAnnual)
+    expect(capped.totalHoursWorked).toBe(40 * 52)
+  })
 })
 
 describe('emergency fund calculations', () => {
@@ -654,8 +680,21 @@ describe('discretionary savings calculator', () => {
 })
 
 describe('shared remaining income allocation', () => {
-  function request(id: string, requested: number): BudgetAllocationRequest {
-    return { id, label: id, requested }
+  function request(
+    id: string,
+    requested: number,
+    overrides: Partial<BudgetAllocationRequest> = {},
+  ): BudgetAllocationRequest {
+    return {
+      id,
+      label: id,
+      kind: 'amount',
+      requested,
+      requestedPercent: null,
+      priority: 0,
+      displayOrder: 0,
+      ...overrides,
+    }
   }
 
   it('passes through requests that fit inside Remaining income', () => {
@@ -668,32 +707,84 @@ describe('shared remaining income allocation', () => {
     expect(result.allocations.every((allocation) => !allocation.clamped)).toBe(true)
   })
 
-  it('water-fills over-allocated requests without depending on input order', () => {
-    const forward = resolveBudgetAllocations([request('a', 600), request('b', 600)], 1000, true)
-    const reverse = resolveBudgetAllocations([request('b', 600), request('a', 600)], 1000, true)
-
-    expect(forward.byId.a.effective).toBeCloseTo(500, 6)
-    expect(forward.byId.b.effective).toBeCloseTo(500, 6)
-    expect(reverse.byId.a.effective).toBeCloseTo(500, 6)
-    expect(reverse.byId.b.effective).toBeCloseTo(500, 6)
-    expect(forward.overAllocated).toBeCloseTo(200, 6)
-
-    const withSmallGoal = resolveBudgetAllocations(
-      [request('small', 100), request('a', 600), request('b', 600)],
+  it('gives the most recently edited request the first claim on dollars', () => {
+    const result = resolveBudgetAllocations(
+      [
+        request('older', 600, { priority: 1 }),
+        request('newer', 600, { priority: 5 }),
+      ],
       1000,
       true,
     )
-    expect(withSmallGoal.byId.small.effective).toBeCloseTo(100, 6)
-    expect(withSmallGoal.byId.a.effective).toBeCloseTo(450, 6)
-    expect(withSmallGoal.byId.b.effective).toBeCloseTo(450, 6)
+
+    expect(result.allocations.map((allocation) => allocation.id)).toEqual(['newer', 'older'])
+    expect(result.byId.newer.effective).toBe(600)
+    expect(result.byId.older.effective).toBe(400)
+    expect(result.byId.older.clamped).toBe(true)
+  })
+
+  it('uses display order to break priority ties regardless of input order', () => {
+    const forward = resolveBudgetAllocations(
+      [request('a', 600, { priority: 2, displayOrder: 0 }), request('b', 600, { priority: 2, displayOrder: 1 })],
+      1000,
+      true,
+    )
+    const reverse = resolveBudgetAllocations(
+      [request('b', 600, { priority: 2, displayOrder: 1 }), request('a', 600, { priority: 2, displayOrder: 0 })],
+      1000,
+      true,
+    )
+
+    expect(forward.byId.a.effective).toBe(600)
+    expect(forward.byId.b.effective).toBe(400)
+    expect(reverse.byId.a.effective).toBe(600)
+    expect(reverse.byId.b.effective).toBe(400)
+  })
+
+  it('clamps competing 100 percent requests to the dollars left for each', () => {
+    const result = resolveBudgetAllocations(
+      [
+        request('first', 1000, { kind: 'percent', requestedPercent: 100, priority: 4 }),
+        request('second', 1000, { kind: 'percent', requestedPercent: 100, priority: 3 }),
+      ],
+      1000,
+      true,
+    )
+
+    expect(result.byId.first.effective).toBe(1000)
+    expect(result.byId.first.effectivePercent).toBe(100)
+    expect(result.byId.second.effective).toBe(0)
+    expect(result.byId.second.effectivePercent).toBe(0)
+    expect(result.byId.second.clamped).toBe(true)
+  })
+
+  it('clamps a percent request above 100 percent to the full remaining pool', () => {
+    const result = resolveBudgetAllocations(
+      [request('large', 1500, { kind: 'percent', requestedPercent: 150, priority: 1 })],
+      1000,
+      true,
+    )
+
+    expect(result.byId.large.effective).toBe(1000)
+    expect(result.byId.large.effectivePercent).toBe(100)
+    expect(result.byId.large.requestedPercent).toBe(150)
+    expect(result.byId.large.clamped).toBe(true)
   })
 
   it('leaves requests untouched when the shared constraint is disabled', () => {
-    const result = resolveBudgetAllocations([request('loan', 600), request('goal', 600)], 1000, false)
+    const result = resolveBudgetAllocations(
+      [
+        request('loan', 600, { kind: 'percent', requestedPercent: 60 }),
+        request('goal', 600, { kind: 'percent', requestedPercent: 60, priority: 1 }),
+      ],
+      1000,
+      false,
+    )
 
     expect(result.enabled).toBe(false)
     expect(result.byId.loan.effective).toBe(600)
     expect(result.byId.goal.effective).toBe(600)
+    expect(result.byId.goal.effectivePercent).toBe(60)
     expect(result.overAllocated).toBe(0)
     expect(result.allocations.every((allocation) => !allocation.clamped)).toBe(true)
   })
@@ -707,6 +798,7 @@ describe('shared remaining income allocation', () => {
         ...savingsInputs({ contributionMode: 'percent', monthlyContributionPercent: 25 }),
         id: 'goal-quarter',
         sortOrder: 0,
+        allocationEditedAt: 7,
       },
     ]
 
@@ -714,7 +806,27 @@ describe('shared remaining income allocation', () => {
 
     expect(requests).toHaveLength(1)
     expect(requests[0].id).toBe(savingsAllocationId('goal-quarter'))
+    expect(requests[0].kind).toBe('percent')
+    expect(requests[0].requestedPercent).toBe(25)
+    expect(requests[0].priority).toBe(7)
     expect(requests[0].requested).toBeCloseTo(250, 6)
+  })
+
+  it('represents an untouched percent mode as a residual percent claim', () => {
+    const data = budgetData(1000, 0)
+    data.calculators.loan.view = 'budget'
+    data.calculators.loan.budgetExtraPrincipal = null
+    data.calculators.loan.budgetExtraPrincipalMode = 'percent'
+    data.calculators.mortgage.view = 'manual'
+    data.calculators.savingsGoals = []
+
+    const requests = buildBudgetAllocationRequests(data, calculateMonthlyBudget(data))
+    const suggested = calculateLoan(data.calculators.loan.inputs).monthlyPayment
+
+    expect(requests).toHaveLength(1)
+    expect(requests[0].kind).toBe('percent')
+    expect(requests[0].requested).toBeCloseTo(1000 - suggested, 6)
+    expect(requests[0].requestedPercent).toBeCloseTo(((1000 - suggested) / 1000) * 100, 2)
   })
 
   it('builds requests only from active budget payoff fields and savings goals', () => {
@@ -728,6 +840,7 @@ describe('shared remaining income allocation', () => {
         ...savingsInputs({ contributionMode: 'percent', monthlyContributionPercent: 25 }),
         id: 'goal-quarter',
         sortOrder: 0,
+        allocationEditedAt: 4,
       },
     ]
 
@@ -735,5 +848,7 @@ describe('shared remaining income allocation', () => {
 
     expect(requests.map((item) => item.id)).toEqual(['loan', savingsAllocationId('goal-quarter')])
     expect(requests.map((item) => item.requested)).toEqual([200, 250])
+    expect(requests[0].label).toBe('Loan remaining surplus applied')
+    expect(requests[1].label).toBe('Test goal remaining surplus allocated')
   })
 })

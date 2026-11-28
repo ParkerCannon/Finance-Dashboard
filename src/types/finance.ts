@@ -62,14 +62,21 @@ export interface BudgetConstraintsSettings {
   enabled: boolean
 }
 
+export type BudgetAllocationKind = 'amount' | 'percent'
+
 export interface BudgetAllocationRequest {
   id: string
   label: string
+  kind: BudgetAllocationKind
   requested: number
+  requestedPercent: number | null
+  priority: number
+  displayOrder: number
 }
 
 export interface BudgetAllocation extends BudgetAllocationRequest {
   effective: number
+  effectivePercent: number | null
   clamped: boolean
 }
 
@@ -91,12 +98,14 @@ export interface CalculatorSettings {
     inputs: LoanInputs
     budgetExtraPrincipal: number | null
     budgetExtraPrincipalMode: SurplusInputMode
+    allocationEditedAt: number
   }
   mortgage: {
     view: PayoffView
     inputs: MortgageInputs
     budgetExtraPrincipal: number | null
     budgetExtraPrincipalMode: SurplusInputMode
+    allocationEditedAt: number
   }
   compoundInterest: CompoundInterestInputs
   hourlyIncome: HourlyIncomeInputs
@@ -205,6 +214,7 @@ export interface SavingsGoalInputs {
 export interface SavingsGoal extends SavingsGoalInputs {
   id: string
   sortOrder: number
+  allocationEditedAt: number
 }
 
 export interface SavingsMonthRow {

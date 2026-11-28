@@ -17,7 +17,7 @@ import {
   roundCurrency,
   savingsAllocationId,
 } from '../../lib/calculations'
-import { formatCurrency, formatDate } from '../../lib/formatters'
+import { formatCurrency, formatDate, formatPercent } from '../../lib/formatters'
 import type {
   BudgetAllocationSummary as AllocationSummary,
   SavingsGoal,
@@ -104,7 +104,9 @@ function SavingsGoalCard({
         : 'Enter a custom monthly amount.'
   const contributionHint =
     allocation.enabled && goalAllocation?.clamped
-      ? `${baseHint} Requested ${formatCurrency(goalAllocation.requested)}; capped at ${formatCurrency(goalAllocation.effective)}.`
+      ? goal.contributionMode === 'percent'
+        ? `${baseHint} Requested ${formatPercent(goal.monthlyContributionPercent)}; allocated ${formatPercent(goalAllocation.effectivePercent ?? 0)}.`
+        : `${baseHint} Requested ${formatCurrency(goalAllocation.requested)}; capped at ${formatCurrency(goalAllocation.effective)}.`
       : baseHint
 
   return (
@@ -178,12 +180,19 @@ function SavingsGoalCard({
           />
         </div>
         <NumberField
-          label="Monthly contribution"
+          label="Monthly remaining surplus allocated"
           prefix={goal.contributionMode === 'amount' ? '$' : undefined}
           suffix={goal.contributionMode === 'percent' ? '%' : undefined}
           min={goal.contributionMode === 'percent' ? 0 : undefined}
           step={goal.contributionMode === 'percent' ? 1 : 0.01}
           value={contributionFieldValue}
+          displayValue={
+            goal.contributionMode === 'percent'
+              ? (goalAllocation?.effectivePercent ?? undefined)
+              : goal.useRemainingIncome
+                ? effectiveContribution
+                : undefined
+          }
           onChange={(value) =>
             goal.contributionMode === 'percent'
               ? setInput('monthlyContributionPercent', value)

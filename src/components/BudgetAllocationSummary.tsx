@@ -1,5 +1,5 @@
 import type { BudgetAllocationSummary as AllocationSummary } from '../types/finance'
-import { formatCurrency } from '../lib/formatters'
+import { formatCurrency, formatPercent } from '../lib/formatters'
 import { SurplusMeter } from './SurplusMeter'
 
 interface BudgetAllocationSummaryProps {
@@ -52,19 +52,27 @@ export function BudgetAllocationSummary({ allocation }: BudgetAllocationSummaryP
           No budget-mode payoff or savings contributions are requesting Remaining income.
         </p>
       ) : (
-        <ul className="allocation-list">
-          {allocation.allocations.map((item) => (
-            <li key={item.id} className={item.clamped ? 'clamped' : undefined}>
-              <span>{item.label}</span>
-              <strong>
-                {formatCurrency(item.effective)}
-                {item.clamped ? (
-                  <small> requested {formatCurrency(item.requested)}</small>
-                ) : null}
-              </strong>
-            </li>
-          ))}
-        </ul>
+        <>
+          <p className="muted">Priority order: most recently edited contribution first.</p>
+          <ul className="allocation-list">
+            {allocation.allocations.map((item, index) => (
+              <li key={item.id} className={item.clamped ? 'clamped' : undefined}>
+                <span>
+                  <em className="allocation-rank">{index + 1}</em> {item.label}
+                </span>
+                <strong>
+                  {formatCurrency(item.effective)}
+                  <small className={item.clamped ? undefined : 'requested-detail'}>
+                    {item.requestedPercent !== null
+                      ? `Requested ${formatPercent(item.requestedPercent)}; allocated ${formatPercent(item.effectivePercent ?? 0)}`
+                      : `Requested ${formatCurrency(item.requested)}`}
+                    {item.clamped ? ' — clamped to available dollars' : ''}
+                  </small>
+                </strong>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {allocation.overAllocated > 0 ? (

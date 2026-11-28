@@ -24,8 +24,10 @@ describe('stored calculator settings', () => {
     expect(data.calculators.loan.view).toBe('budget')
     expect(data.calculators.loan.budgetExtraPrincipal).toBeNull()
     expect(data.calculators.loan.budgetExtraPrincipalMode).toBe('amount')
+    expect(data.calculators.loan.allocationEditedAt).toBe(3)
     expect(data.calculators.loan.inputs.principal).toBe(10000)
     expect(data.calculators.mortgage.view).toBe('budget')
+    expect(data.calculators.mortgage.allocationEditedAt).toBe(2)
     expect(data.calculators.mortgage.budgetExtraPrincipalMode).toBe('amount')
     expect(data.calculators.savingsGoals).toHaveLength(1)
     expect(data.calculators.savingsGoals[0].useRemainingIncome).toBe(true)
@@ -34,6 +36,7 @@ describe('stored calculator settings', () => {
     expect(data.calculators.savingsGoals[0].contributionMode).toBe('amount')
     expect(data.calculators.savingsGoals[0].id).toBeTruthy()
     expect(data.calculators.savingsGoals[0].sortOrder).toBe(0)
+    expect(data.calculators.savingsGoals[0].allocationEditedAt).toBe(0)
   })
 
   it('preserves calculator inputs and view selections across normalization', () => {
@@ -49,6 +52,7 @@ describe('stored calculator settings', () => {
       {
         id: 'goal-vacation',
         sortOrder: 0,
+        allocationEditedAt: 9,
         goalName: 'Vacation',
         targetAmount: 8000,
         currentSavings: 1500,
@@ -124,5 +128,22 @@ describe('stored calculator settings', () => {
     expect(data.calculators.loan.inputs.principal).toBe(0)
     expect(data.calculators.hourlyIncome.hourlyRate).toBe(0)
     expect(data.calculators.savingsGoals).toHaveLength(0)
+  })
+
+  it('migrates v3 allocation priorities and clamps stored work weeks to 52', () => {
+    const legacy = JSON.parse(JSON.stringify(createDefaultData()))
+    legacy.version = 3
+    legacy.calculators.loan.allocationEditedAt = 0
+    delete legacy.calculators.mortgage.allocationEditedAt
+    delete legacy.calculators.savingsGoals[0].allocationEditedAt
+    legacy.calculators.hourlyIncome.weeksWorked = 60
+
+    const data = normalizeData(legacy)
+
+    expect(data.version).toBe(DATA_VERSION)
+    expect(data.calculators.loan.allocationEditedAt).toBe(0)
+    expect(data.calculators.mortgage.allocationEditedAt).toBe(2)
+    expect(data.calculators.savingsGoals[0].allocationEditedAt).toBe(0)
+    expect(data.calculators.hourlyIncome.weeksWorked).toBe(52)
   })
 })

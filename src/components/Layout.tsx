@@ -1,4 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { getParentPath } from '../lib/navigation'
 
 const navigation = [
   { to: '/', label: 'Dashboard', icon: '◧', end: true },
@@ -12,15 +13,10 @@ const navigation = [
 export function Layout() {
   const location = useLocation()
   const navigate = useNavigate()
+  const parentPath = getParentPath(location.pathname)
   const isDashboard = location.pathname === '/'
 
-  const handleBack = () => {
-    if (location.key === 'default') {
-      navigate('/')
-      return
-    }
-    navigate(-1)
-  }
+  const handleBack = () => navigate(parentPath)
 
   return (
     <div className="app-shell">

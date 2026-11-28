@@ -18,6 +18,7 @@ import {
   createDefaultData,
   createSavingsGoal,
   loadData,
+  normalizeData,
   saveData,
 } from '../lib/storage'
 import { FinanceContext, type FinanceContextValue } from './financeContext'
@@ -52,6 +53,36 @@ type Action =
   | { type: 'add-savings-goal'; value: SavingsGoal }
   | { type: 'delete-savings-goal'; id: string }
   | { type: 'move-savings-goal'; id: string; direction: -1 | 1 }
+
+const savingsAllocationKeys: Array<keyof SavingsGoalInputs> = [
+  'monthlyContribution',
+  'monthlyContributionPercent',
+  'contributionMode',
+  'useRemainingIncome',
+]
+
+function nextAllocationPriority(state: FinanceData): number {
+  const priorities = [
+    state.calculators.loan.allocationEditedAt,
+    state.calculators.mortgage.allocationEditedAt,
+    ...state.calculators.savingsGoals.map((goal) => goal.allocationEditedAt),
+  ]
+  return (
+    priorities.reduce(
+      (max, value) => Math.max(max, Number.isFinite(value) ? value : 0),
+      0,
+    ) + 1
+  )
+}
+
+function hasSavingsAllocationChange(goal: SavingsGoal, value: Partial<SavingsGoalInputs>): boolean {
+  const goalRecord = goal as unknown as Record<string, unknown>
+  const valueRecord = value as Record<string, unknown>
+  return savingsAllocationKeys.some(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(value, key) && valueRecord[key] !== goalRecord[key],
+  )
+}
 
 function reducer(state: FinanceData, action: Action): FinanceData {
   switch (action.type) {
@@ -138,7 +169,7 @@ function reducer(state: FinanceData, action: Action): FinanceData {
     case 'delete-expense':
       return { ...state, expenses: state.expenses.filter((expense) => expense.id !== action.id) }
     case 'replace-all':
-      return action.value
+      return normalizeData(action.value)
     case 'reset':
       return createDefaultData()
     case 'apply-hourly-income':
@@ -150,22 +181,47 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           monthlyTakeHome: action.monthlyTakeHome,
         },
       }
-    case 'set-loan-calculator':
+    case 'set-loan-calculator': {
+      const allocationChanged =
+        ('budgetExtraPrincipal' in action.value &&
+          action.value.budgetExtraPrincipal !== state.calculators.loan.budgetExtraPrincipal) ||
+        ('budgetExtraPrincipalMode' in action.value &&
+          action.value.budgetExtraPrincipalMode !== state.calculators.loan.budgetExtraPrincipalMode)
       return {
         ...state,
         calculators: {
           ...state.calculators,
-          loan: { ...state.calculators.loan, ...action.value },
+          loan: {
+            ...state.calculators.loan,
+            ...action.value,
+            ...(allocationChanged
+              ? { allocationEditedAt: nextAllocationPriority(state) }
+              : {}),
+          },
         },
       }
-    case 'set-mortgage-calculator':
+    }
+    case 'set-mortgage-calculator': {
+      const allocationChanged =
+        ('budgetExtraPrincipal' in action.value &&
+          action.value.budgetExtraPrincipal !== state.calculators.mortgage.budgetExtraPrincipal) ||
+        ('budgetExtraPrincipalMode' in action.value &&
+          action.value.budgetExtraPrincipalMode !==
+            state.calculators.mortgage.budgetExtraPrincipalMode)
       return {
         ...state,
         calculators: {
           ...state.calculators,
-          mortgage: { ...state.calculators.mortgage, ...action.value },
+          mortgage: {
+            ...state.calculators.mortgage,
+            ...action.value,
+            ...(allocationChanged
+              ? { allocationEditedAt: nextAllocationPriority(state) }
+              : {}),
+          },
         },
       }
+    }
     case 'set-compound-interest-inputs':
       return {
         ...state,
@@ -174,14 +230,20 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           compoundInterest: { ...state.calculators.compoundInterest, ...action.value },
         },
       }
-    case 'set-hourly-income-inputs':
+    case 'set-hourly-income-inputs': {
+      const inputs = { ...state.calculators.hourlyIncome, ...action.value }
+      if ('weeksWorked' in action.value) {
+        const weeks = inputs.weeksWorked
+        inputs.weeksWorked = Math.min(52, Math.max(0, Number.isFinite(weeks) ? weeks : 0))
+      }
       return {
         ...state,
         calculators: {
           ...state.calculators,
-          hourlyIncome: { ...state.calculators.hourlyIncome, ...action.value },
+          hourlyIncome: inputs,
         },
       }
+    }
     case 'set-budget-constraints':
       return {
         ...state,
@@ -193,22 +255,35 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           },
         },
       }
-    case 'update-savings-goal':
+    case 'update-savings-goal': {
+      const priority = nextAllocationPriority(state)
       return {
         ...state,
         calculators: {
           ...state.calculators,
           savingsGoals: state.calculators.savingsGoals.map((goal) =>
-            goal.id === action.id ? { ...goal, ...action.value } : goal,
+            goal.id === action.id
+              ? {
+                  ...goal,
+                  ...action.value,
+                  ...(hasSavingsAllocationChange(goal, action.value)
+                    ? { allocationEditedAt: priority }
+                    : {}),
+                }
+              : goal,
           ),
         },
       }
+    }
     case 'add-savings-goal':
       return {
         ...state,
         calculators: {
           ...state.calculators,
-          savingsGoals: [...state.calculators.savingsGoals, action.value],
+          savingsGoals: [
+            ...state.calculators.savingsGoals,
+            { ...action.value, allocationEditedAt: nextAllocationPriority(state) },
+          ],
         },
       }
     case 'delete-savings-goal':

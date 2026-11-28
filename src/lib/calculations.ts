@@ -76,6 +76,11 @@ export function roundCurrency(value: number): number {
   return Math.round((asNumber(value) + Number.EPSILON) * 100) / 100
 }
 
+export function percentOfBase(amount: number, base: number): number {
+  if (clampNonNegative(base) === 0) return 0
+  return (clampNonNegative(amount) / base) * 100
+}
+
 export function resolveMonthlyContribution(
   inputs: SavingsGoalInputs,
   remainingIncome: number,
@@ -101,46 +106,37 @@ export function resolveBudgetAllocations(
   const cleanRequests = requests.map((request) => ({
     ...request,
     requested: clampNonNegative(request.requested),
+    requestedPercent:
+      request.kind === 'percent' ? clampNonNegative(request.requestedPercent ?? 0) : null,
   }))
   const totalRequested = cleanRequests.reduce((total, request) => total + request.requested, 0)
 
-  let allocations: BudgetAllocation[]
-  if (!enabled || totalRequested <= pool) {
-    allocations = cleanRequests.map((request) => ({
-      ...request,
-      effective: request.requested,
-      clamped: false,
-    }))
+  const ordered = [...cleanRequests].sort(
+    (a, b) => b.priority - a.priority || a.displayOrder - b.displayOrder,
+  )
+  const effectiveById = new Map<string, number>()
+
+  if (!enabled) {
+    for (const request of cleanRequests) effectiveById.set(request.id, request.requested)
   } else {
-    const ordered = [...cleanRequests].sort((a, b) => a.requested - b.requested)
-    const effectiveById = new Map<string, number>()
     let available = pool
-    let remainingCount = ordered.length
-
-    for (let index = 0; index < ordered.length; index += 1) {
-      const share = remainingCount > 0 ? available / remainingCount : 0
-      if (ordered[index].requested <= share + 0.000001) {
-        effectiveById.set(ordered[index].id, ordered[index].requested)
-        available -= ordered[index].requested
-        remainingCount -= 1
-        continue
-      }
-
-      for (let rest = index; rest < ordered.length; rest += 1) {
-        effectiveById.set(ordered[rest].id, share)
-      }
-      break
+    for (const request of ordered) {
+      const effective = Math.min(request.requested, available)
+      effectiveById.set(request.id, effective)
+      available -= effective
     }
-
-    allocations = cleanRequests.map((request) => {
-      const effective = effectiveById.get(request.id) ?? 0
-      return {
-        ...request,
-        effective,
-        clamped: effective < request.requested - 0.005,
-      }
-    })
   }
+
+  const allocations = ordered.map((request) => {
+    const effective = effectiveById.get(request.id) ?? 0
+    return {
+      ...request,
+      effective,
+      effectivePercent:
+        request.kind === 'percent' ? roundCurrency(percentOfBase(effective, pool)) : null,
+      clamped: enabled && effective < request.requested - 0.005,
+    }
+  })
 
   const totalAllocated = allocations.reduce((total, allocation) => total + allocation.effective, 0)
   const byId = allocations.reduce<Record<string, BudgetAllocation>>((result, allocation) => {
@@ -171,15 +167,25 @@ export function buildBudgetAllocationRequests(
     const loan = data.calculators.loan
     const baseline = calculateLoan({ ...loan.inputs, extraPrincipal: 0 })
     const suggested = Math.max(0, remainingIncome - baseline.monthlyPayment)
+    const isPercent = loan.budgetExtraPrincipalMode === 'percent'
+    const requestedPercent = isPercent
+      ? loan.budgetExtraPrincipal === null
+        ? roundCurrency(percentOfBase(suggested, remainingIncome))
+        : clampNonNegative(loan.budgetExtraPrincipal)
+      : null
     requests.push({
       id: 'loan',
-      label: 'Loan extra principal',
+      label: 'Loan remaining surplus applied',
+      kind: isPercent ? 'percent' : 'amount',
       requested: resolveBudgetExtraPrincipal(
         suggested,
         remainingIncome,
         loan.budgetExtraPrincipal,
         loan.budgetExtraPrincipalMode,
       ),
+      requestedPercent,
+      priority: loan.allocationEditedAt,
+      displayOrder: 0,
     })
   }
 
@@ -187,24 +193,44 @@ export function buildBudgetAllocationRequests(
     const mortgage = data.calculators.mortgage
     const baseline = calculateMortgage({ ...mortgage.inputs, extraPrincipal: 0 })
     const suggested = Math.max(0, remainingIncome - baseline.totalMonthlyPayment)
+    const isPercent = mortgage.budgetExtraPrincipalMode === 'percent'
+    const requestedPercent = isPercent
+      ? mortgage.budgetExtraPrincipal === null
+        ? roundCurrency(percentOfBase(suggested, remainingIncome))
+        : clampNonNegative(mortgage.budgetExtraPrincipal)
+      : null
     requests.push({
       id: 'mortgage',
-      label: 'Mortgage extra principal',
+      label: 'Mortgage remaining surplus applied',
+      kind: isPercent ? 'percent' : 'amount',
       requested: resolveBudgetExtraPrincipal(
         suggested,
         remainingIncome,
         mortgage.budgetExtraPrincipal,
         mortgage.budgetExtraPrincipalMode,
       ),
+      requestedPercent,
+      priority: mortgage.allocationEditedAt,
+      displayOrder: 1,
     })
   }
 
   const goals = [...data.calculators.savingsGoals].sort((a, b) => a.sortOrder - b.sortOrder)
   for (const goal of goals) {
+    const isPercent = goal.contributionMode === 'percent' || goal.useRemainingIncome
+    const requestedPercent = isPercent
+      ? goal.contributionMode === 'percent'
+        ? clampNonNegative(goal.monthlyContributionPercent)
+        : 100
+      : null
     requests.push({
       id: savingsAllocationId(goal.id),
-      label: `${goal.goalName || 'Savings goal'} contribution`,
+      label: `${goal.goalName || 'Savings goal'} remaining surplus allocated`,
+      kind: isPercent ? 'percent' : 'amount',
       requested: resolveMonthlyContribution(goal, remainingIncome),
+      requestedPercent,
+      priority: goal.allocationEditedAt,
+      displayOrder: 2 + goal.sortOrder,
     })
   }
 
@@ -621,7 +647,7 @@ export function calculateSavingsGoal(inputs: SavingsGoalInputs): SavingsGoalResu
 export function calculateHourlyIncome(inputs: HourlyIncomeInputs): HourlyIncomeResult {
   const rate = clampNonNegative(inputs.hourlyRate)
   const hours = clampNonNegative(inputs.hoursPerWeek)
-  const weeks = clampNonNegative(inputs.weeksWorked)
+  const weeks = Math.min(52, clampNonNegative(inputs.weeksWorked))
   const overtimeHours = clampNonNegative(inputs.overtimeHoursPerWeek)
   const overtimeMultiplier =
     inputs.overtimeMultiplier > 0 ? asNumber(inputs.overtimeMultiplier) : 1.5

@@ -2,15 +2,34 @@ import { Link } from 'react-router-dom'
 import { ProgressBar } from '../components/ProgressBar'
 import { SpendingChart } from '../components/SpendingChart'
 import { SummaryCard } from '../components/SummaryCard'
+import { useBudgetAllocation } from '../hooks/useBudgetAllocation'
 import { useFinance } from '../hooks/useFinance'
-import { calculateEmergencyFund } from '../lib/calculations'
-import { formatCurrency, formatNumber } from '../lib/formatters'
+import {
+  calculateEmergencyFund,
+  calculateSavingsGoal,
+  savingsAllocationId,
+} from '../lib/calculations'
+import { formatCurrency, formatDate, formatNumber } from '../lib/formatters'
+
+function formatDuration(months: number | null): string {
+  if (months === null) return 'Not reached'
+  if (months === 0) return 'Already reached'
+  const years = Math.floor(months / 12)
+  const remaining = months % 12
+  if (years === 0) return `${remaining} mo`
+  if (remaining === 0) return `${years} yr`
+  return `${years} yr ${remaining} mo`
+}
 
 export function Dashboard() {
   const { data } = useFinance()
+  const allocation = useBudgetAllocation()
   const summary = calculateEmergencyFund(data)
   const incomeTarget = (summary.incomeLowTarget + summary.incomeHighTarget) / 2
   const primaryTarget = summary.expensesTarget > 0 ? summary.expensesTarget : incomeTarget
+  const goals = [...data.calculators.savingsGoals].sort((a, b) => a.sortOrder - b.sortOrder)
+  const targetMonths = data.emergencyFund.targetMonths
+  const emergencyProgress = targetMonths > 0 ? summary.monthsCovered / targetMonths : 0
 
   return (
     <div className="page-stack">
@@ -40,41 +59,86 @@ export function Dashboard() {
         />
       </div>
 
-      <div className="two-column-grid">
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <span className="eyebrow">Emergency fund</span>
-              <h2>Progress toward your target</h2>
-            </div>
-            <Link className="text-link" to="/emergency-fund">
-              Open planner →
-            </Link>
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <span className="eyebrow">Goals</span>
+            <h2>Savings goals</h2>
           </div>
-          <ProgressBar
-            label="Primary target progress"
-            value={primaryTarget > 0 ? summary.currentSavings / primaryTarget : 0}
-          />
-          <p className="muted">
-            {summary.monthsCovered > 0
-              ? `Your current savings covers ${formatNumber(summary.monthsCovered)} months of essential expenses.`
-              : 'Add current savings and essential expenses to see how many months you could cover.'}
-          </p>
-        </section>
+          <Link className="text-link" to="/calculators/discretionary-savings">
+            Manage savings goals →
+          </Link>
+        </div>
 
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <span className="eyebrow">Spending</span>
-              <h2>Category breakdown</h2>
+        {goals.length === 0 ? (
+          <p className="muted">
+            No savings goals yet. Add one in the discretionary savings calculator to see its
+            progress here.
+          </p>
+        ) : null}
+
+        <div className="dashboard-goals">
+          {goals.map((goal) => {
+            const goalAllocation = allocation.byId[savingsAllocationId(goal.id)]
+            const monthlyContribution = goalAllocation?.effective ?? 0
+            const projection = calculateSavingsGoal({
+              ...goal,
+              monthlyContribution,
+            })
+
+            return (
+              <article className="dashboard-goal-card" key={goal.id}>
+                <div className="dashboard-goal-heading">
+                  <strong>{goal.goalName || 'Savings goal'}</strong>
+                  <span>{formatCurrency(monthlyContribution)}/mo allocated</span>
+                </div>
+                <ProgressBar
+                  label="Goal progress"
+                  value={goal.targetAmount > 0 ? goal.currentSavings / goal.targetAmount : 0}
+                />
+                <div className="dashboard-goal-meta">
+                  <span>
+                    {formatCurrency(goal.currentSavings)} of {formatCurrency(goal.targetAmount)}
+                  </span>
+                  <span>Timeline: {formatDuration(projection.monthsToGoal)}</span>
+                  <span>{formatDate(projection.payoffDate ?? '')}</span>
+                </div>
+              </article>
+            )
+          })}
+
+          <article className="dashboard-goal-card emergency-fund-goal">
+            <div className="dashboard-goal-heading">
+              <strong>Emergency fund</strong>
+              <span>{formatCurrency(summary.currentSavings)} saved</span>
             </div>
-            <Link className="text-link" to="/expenses">
-              Manage expenses →
-            </Link>
+            <ProgressBar label="Emergency fund progress" value={emergencyProgress} />
+            <div className="dashboard-goal-meta">
+              <span>Target: {formatCurrency(primaryTarget)}</span>
+              <span>
+                Timeline: {formatNumber(summary.monthsCovered)} / {formatNumber(targetMonths)}{' '}
+                months covered
+              </span>
+              <Link className="text-link" to="/emergency-fund">
+                Open planner →
+              </Link>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <span className="eyebrow">Spending</span>
+            <h2>Category breakdown</h2>
           </div>
-          <SpendingChart items={summary.categoryBreakdown} />
-        </section>
-      </div>
+          <Link className="text-link" to="/expenses">
+            Manage expenses →
+          </Link>
+        </div>
+        <SpendingChart items={summary.categoryBreakdown} />
+      </section>
 
       <section className="panel">
         <div className="panel-header">
@@ -89,6 +153,7 @@ export function Dashboard() {
         <div className="quick-links">
           <Link to="/calculators/mortgage">Mortgage</Link>
           <Link to="/calculators/loan">Loans</Link>
+          <Link to="/calculators/discretionary-savings">Savings goals</Link>
           <Link to="/calculators/compound-interest">Compound interest</Link>
           <Link to="/calculators/hourly-income">Hourly → annual</Link>
         </div>

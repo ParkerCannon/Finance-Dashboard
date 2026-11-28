@@ -1576,6 +1576,25 @@ textarea {
   font-weight: 500;
 }
 
+.allocation-list small.requested-detail {
+  color: var(--muted);
+}
+
+.allocation-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 6px;
+  background: rgba(99, 102, 241, 0.18);
+  color: #cbd2ff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+}
+
 .field-warning {
   margin-top: 8px;
   padding: 8px 10px;
@@ -1594,6 +1613,58 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.dashboard-goals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.dashboard-goal-card {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(11, 16, 32, 0.35);
+}
+
+.dashboard-goal-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dashboard-goal-heading strong {
+  color: #e2e8f0;
+  font-size: 14px;
+}
+
+.dashboard-goal-heading span {
+  color: #cbd2ff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dashboard-goal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dashboard-goal-meta .text-link {
+  margin-left: auto;
+}
+
+.dashboard-goal-card.emergency-fund-goal {
+  border-color: rgba(99, 102, 241, 0.35);
+  background: rgba(99, 102, 241, 0.07);
 }
 
 .align-self-end {
@@ -1794,7 +1865,8 @@ textarea {
 
   .two-column-grid,
   .category-grid,
-  .calculator-grid {
+  .calculator-grid,
+  .dashboard-goals {
     grid-template-columns: 1fr;
   }
 

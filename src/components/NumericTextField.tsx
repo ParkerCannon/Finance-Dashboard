@@ -21,6 +21,7 @@ interface NumericTextFieldProps {
   prefix?: string
   suffix?: string
   hint?: string
+  displayValue?: number
 }
 
 export function NumericTextField({
@@ -33,12 +34,13 @@ export function NumericTextField({
   prefix,
   suffix,
   hint,
+  displayValue,
 }: NumericTextFieldProps) {
   const fieldId = useId()
   const [draft, setDraft] = useState(() => formatNumericValue(value))
   const [focused, setFocused] = useState(false)
 
-  const displayValue = focused ? draft : formatNumericValue(value)
+  const visibleValue = focused ? draft : formatNumericValue(displayValue ?? value)
 
   const handleFocus = () => {
     setDraft(formatNumericValue(value))
@@ -102,7 +104,7 @@ export function NumericTextField({
           type="text"
           inputMode={step < 1 ? 'decimal' : 'numeric'}
           autoComplete="off"
-          value={displayValue}
+          value={visibleValue}
           title={MATH_INPUT_TITLE}
           onFocus={handleFocus}
           onChange={(event) => handleChange(event.target.value)}

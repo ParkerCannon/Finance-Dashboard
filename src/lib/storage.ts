@@ -9,13 +9,12 @@ import type {
   FixedEmergencyExpense,
   PayoffView,
   SavingsGoal,
-  SavingsGoalInputs,
   SurplusInputMode,
 } from '../types/finance'
 import { id } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
-export const DATA_VERSION = 3
+export const DATA_VERSION = 4
 
 function todayInputValue(): string {
   const now = new Date()
@@ -34,13 +33,11 @@ const VALID_FREQUENCIES: ExpenseFrequency[] = [
   'one-time',
 ]
 
-export function createSavingsGoal(
-  index: number,
-  overrides: Partial<SavingsGoalInputs> = {},
-): SavingsGoal {
+export function createSavingsGoal(index: number, overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
     id: id(),
     sortOrder: index,
+    allocationEditedAt: index,
     goalName: `Savings goal ${index + 1}`,
     targetAmount: 5000,
     currentSavings: 0,
@@ -107,6 +104,7 @@ export function createDefaultData(): FinanceData {
         },
         budgetExtraPrincipal: null,
         budgetExtraPrincipalMode: 'amount',
+        allocationEditedAt: 3,
       },
       mortgage: {
         view: 'budget',
@@ -123,6 +121,7 @@ export function createDefaultData(): FinanceData {
         },
         budgetExtraPrincipal: null,
         budgetExtraPrincipalMode: 'amount',
+        allocationEditedAt: 2,
       },
       compoundInterest: {
         initialDeposit: 1000,
@@ -185,11 +184,20 @@ function employmentTypeOr(value: unknown): EmploymentType {
   return value === 'part-time' ? 'part-time' : 'full-time'
 }
 
+function allocationPriorityOr(value: unknown, fallback: number): number {
+  return Math.max(0, Math.floor(numberOrDefault(value, fallback)))
+}
+
+function weeksWorkedOr(value: unknown, fallback: number): number {
+  return Math.min(52, Math.max(0, numberOrDefault(value, fallback)))
+}
+
 function normalizeSavingsGoal(value: unknown, fallback: SavingsGoal, index: number): SavingsGoal {
   const raw = (value ?? {}) as Partial<SavingsGoal>
   return {
     id: typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : id(),
     sortOrder: numberOrDefault(raw.sortOrder, index),
+    allocationEditedAt: allocationPriorityOr(raw.allocationEditedAt, fallback.allocationEditedAt),
     goalName: stringOr(raw.goalName, fallback.goalName),
     targetAmount: numberOrDefault(raw.targetAmount, fallback.targetAmount),
     currentSavings: numberOrZero(raw.currentSavings),
@@ -250,6 +258,10 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
       },
       budgetExtraPrincipal: loan ? numberOrNull(loan.budgetExtraPrincipal) : null,
       budgetExtraPrincipalMode: surplusInputModeOr(loan?.budgetExtraPrincipalMode),
+      allocationEditedAt: allocationPriorityOr(
+        loan?.allocationEditedAt,
+        defaults.loan.allocationEditedAt,
+      ),
     },
     mortgage: {
       view: payoffViewOr(mortgage?.view),
@@ -266,6 +278,10 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
       },
       budgetExtraPrincipal: mortgage ? numberOrNull(mortgage.budgetExtraPrincipal) : null,
       budgetExtraPrincipalMode: surplusInputModeOr(mortgage?.budgetExtraPrincipalMode),
+      allocationEditedAt: allocationPriorityOr(
+        mortgage?.allocationEditedAt,
+        defaults.mortgage.allocationEditedAt,
+      ),
     },
     compoundInterest: {
       initialDeposit: numberOrZero(compound?.initialDeposit),
@@ -279,7 +295,7 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
       hourlyRate: numberOrDefault(hourly?.hourlyRate, defaults.hourlyIncome.hourlyRate),
       employmentType: employmentTypeOr(hourly?.employmentType),
       hoursPerWeek: numberOrDefault(hourly?.hoursPerWeek, defaults.hourlyIncome.hoursPerWeek),
-      weeksWorked: numberOrDefault(hourly?.weeksWorked, defaults.hourlyIncome.weeksWorked),
+      weeksWorked: weeksWorkedOr(hourly?.weeksWorked, defaults.hourlyIncome.weeksWorked),
       overtimeHoursPerWeek: numberOrZero(hourly?.overtimeHoursPerWeek),
       overtimeMultiplier: numberOrDefault(
         hourly?.overtimeMultiplier,

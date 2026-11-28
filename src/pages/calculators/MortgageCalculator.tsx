@@ -137,13 +137,22 @@ export function MortgageCalculator() {
                 />
               </div>
               <NumberField
-                label="Monthly surplus applied"
+                label="Monthly remaining surplus applied"
                 prefix={budgetExtraPrincipalMode === 'amount' ? '$' : undefined}
                 suffix={budgetExtraPrincipalMode === 'percent' ? '%' : undefined}
                 step={budgetExtraPrincipalMode === 'percent' ? 1 : 0.01}
                 min={budgetExtraPrincipalMode === 'percent' ? 0 : undefined}
                 value={surplusFieldValue}
-                onChange={(value) => setMortgageCalculator({ budgetExtraPrincipal: value })}
+                displayValue={
+                  budgetExtraPrincipalMode === 'percent'
+                    ? (mortgageAllocation?.effectivePercent ?? undefined)
+                    : undefined
+                }
+                onChange={(value) =>
+                  setMortgageCalculator({
+                    budgetExtraPrincipal: value,
+                  })
+                }
                 hint={surplusHint}
               />
               {allocation.enabled && mortgageAllocation?.clamped ? (
