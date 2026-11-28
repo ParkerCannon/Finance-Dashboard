@@ -33,9 +33,11 @@ export function MortgageCalculator() {
   const baseline = useMemo(() => calculateMortgage({ ...inputs, extraPrincipal: 0 }), [inputs])
   const manualResult = useMemo(() => calculateMortgage(inputs), [inputs])
 
-  const suggestedExtra = Math.max(0, budget.remainingIncome - baseline.totalMonthlyPayment)
+  const surplusBase = budget.remainingIncome
+  const suggestedExtra = Math.max(0, surplusBase - baseline.totalMonthlyPayment)
   const effectiveBudgetExtra = resolveBudgetExtraPrincipal(
     suggestedExtra,
+    surplusBase,
     budgetExtraPrincipal,
     budgetExtraPrincipalMode,
   )
@@ -57,18 +59,20 @@ export function MortgageCalculator() {
 
     const converted =
       nextMode === 'percent'
-        ? surplusPercentFromAmount(suggestedExtra, effectiveBudgetExtra)
+        ? surplusPercentFromAmount(surplusBase, effectiveBudgetExtra)
         : roundCurrency(effectiveBudgetExtra)
     setMortgageCalculator({ budgetExtraPrincipalMode: nextMode, budgetExtraPrincipal: converted })
   }
 
   const surplusFieldValue =
-    budgetExtraPrincipalMode === 'percent' ? budgetExtraPrincipal ?? 100 : effectiveBudgetExtra
+    budgetExtraPrincipalMode === 'percent'
+      ? budgetExtraPrincipal ?? surplusPercentFromAmount(surplusBase, suggestedExtra)
+      : effectiveBudgetExtra
   const surplusHint =
     budgetExtraPrincipalMode === 'percent'
-      ? suggestedExtra <= 0
-        ? 'No suggested surplus remains after mortgage costs; a percentage applies to $0.00.'
-        : `${formatCurrency(effectiveBudgetExtra)} of ${formatCurrency(suggestedExtra)} suggested surplus.`
+      ? budgetExtraPrincipal === null
+        ? `Using suggested surplus: ${formatCurrency(suggestedExtra)} of ${formatCurrency(surplusBase)} remaining income.`
+        : `${formatCurrency(effectiveBudgetExtra)} of ${formatCurrency(surplusBase)} remaining income.`
       : `Suggested after all mortgage costs: ${formatCurrency(suggestedExtra)}.`
 
   return (
@@ -212,7 +216,7 @@ export function MortgageCalculator() {
             <div>
               <span>Surplus to principal</span>
               <strong>{formatCurrency(effectiveBudgetExtra)}</strong>
-              <SurplusMeter applied={effectiveBudgetExtra} suggested={suggestedExtra} />
+              <SurplusMeter applied={effectiveBudgetExtra} base={surplusBase} />
             </div>
           </div>
         ) : null}

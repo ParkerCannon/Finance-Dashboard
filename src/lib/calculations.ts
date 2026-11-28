@@ -58,13 +58,13 @@ export function clampNonNegative(value: number): number {
 
 export function resolveBudgetExtraPrincipal(
   suggested: number,
+  percentBase: number,
   override: number | null,
   mode: SurplusInputMode,
 ): number {
-  const base = clampNonNegative(suggested)
-  if (override === null) return base
+  if (override === null) return clampNonNegative(suggested)
   if (mode === 'percent') {
-    return base * (clampNonNegative(override) / 100)
+    return clampNonNegative(percentBase) * (clampNonNegative(override) / 100)
   }
   return clampNonNegative(override)
 }

@@ -532,27 +532,29 @@ describe('budget-based payoff projections', () => {
     expect(accelerated.totalInterest).toBeLessThan(base.totalInterest)
   })
 
-  it('applies a percentage of the suggested surplus', () => {
-    expect(resolveBudgetExtraPrincipal(800, null, 'percent')).toBe(800)
-    expect(resolveBudgetExtraPrincipal(800, 25, 'percent')).toBe(200)
-    expect(resolveBudgetExtraPrincipal(800, 150, 'percent')).toBe(1200)
-    expect(resolveBudgetExtraPrincipal(800, 250, 'amount')).toBe(250)
-    expect(resolveBudgetExtraPrincipal(800, -50, 'amount')).toBe(0)
+  it('applies a percentage of remaining income even when suggested surplus is zero', () => {
+    expect(resolveBudgetExtraPrincipal(800, 1000, null, 'percent')).toBe(800)
+    expect(resolveBudgetExtraPrincipal(800, 1000, 25, 'percent')).toBe(250)
+    expect(resolveBudgetExtraPrincipal(800, 1000, 150, 'percent')).toBe(1500)
+    expect(resolveBudgetExtraPrincipal(800, 1000, 250, 'amount')).toBe(250)
+    expect(resolveBudgetExtraPrincipal(800, 1000, -50, 'amount')).toBe(0)
+    expect(resolveBudgetExtraPrincipal(0, 1000, 25, 'percent')).toBe(250)
     expect(surplusPercentFromAmount(800, 1200)).toBe(150)
     expect(surplusPercentFromAmount(0, 500)).toBe(100)
   })
 
-  it('scales the payoff schedule when a percentage of surplus is applied', () => {
+  it('scales the payoff schedule when a percentage of remaining income is applied', () => {
     const inputs = createDefaultData().calculators.loan.inputs
     const base = calculateLoan(inputs)
     const suggestedExtra = 600
-    const halfExtra = resolveBudgetExtraPrincipal(suggestedExtra, 50, 'percent')
-    const fullExtra = resolveBudgetExtraPrincipal(suggestedExtra, null, 'percent')
+    const remainingIncome = 800
+    const halfExtra = resolveBudgetExtraPrincipal(suggestedExtra, remainingIncome, 50, 'percent')
+    const fullExtra = resolveBudgetExtraPrincipal(suggestedExtra, remainingIncome, null, 'percent')
     const half = calculateLoan({ ...inputs, extraPrincipal: halfExtra })
     const full = calculateLoan({ ...inputs, extraPrincipal: fullExtra })
 
-    expect(halfExtra).toBe(300)
-    expect(half.schedule[0].extraPrincipal).toBeCloseTo(300, 2)
+    expect(halfExtra).toBe(400)
+    expect(half.schedule[0].extraPrincipal).toBeCloseTo(400, 2)
     expect(full.schedule[0].extraPrincipal).toBeCloseTo(600, 2)
     expect(full.schedule.length).toBeLessThanOrEqual(half.schedule.length)
     expect(base.schedule.length).toBeGreaterThanOrEqual(half.schedule.length)
