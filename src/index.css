@@ -345,10 +345,12 @@ a {
 .pie-center {
   position: absolute;
   inset: 40px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
+  overflow: hidden;
   text-align: center;
   pointer-events: none;
 }
@@ -356,7 +358,7 @@ a {
 .pie-center span {
   max-width: 100%;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -364,15 +366,16 @@ a {
 }
 
 .pie-center strong {
-  margin-top: 5px;
-  font-size: 22px;
+  margin-top: 4px;
+  font-size: 20px;
+  line-height: 1.15;
   letter-spacing: -0.03em;
 }
 
 .pie-center small {
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 9px;
 }
 
 .chart-income-note {
@@ -958,7 +961,7 @@ textarea {
 .color-dot.small {
   width: 9px;
   height: 9px;
-  box-shadow: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
 
 .category-card-body {

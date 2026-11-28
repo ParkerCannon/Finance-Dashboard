@@ -18,7 +18,7 @@ interface CategoryPieChartProps {
 
 const CENTER = 80
 const OUTER_RADIUS = 72
-const INNER_RADIUS = 44
+const INNER_RADIUS = 50
 
 function pointForAngle(radius: number, angle: number) {
   const radians = ((angle - 90) * Math.PI) / 180

@@ -117,7 +117,7 @@ export function Expenses() {
       slices.push({
         id: 'remaining-income',
         name: 'Remaining income',
-        color: '#34d399',
+        color: '#000000',
         monthlyTotal: remainingIncome,
         percentage: percentageFor(remainingIncome),
       })
