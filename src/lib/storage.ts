@@ -1,4 +1,10 @@
-import type { Category, Expense, ExpenseFrequency, FinanceData } from '../types/finance'
+import type {
+  Category,
+  Expense,
+  ExpenseFrequency,
+  FinanceData,
+  FixedEmergencyExpense,
+} from '../types/finance'
 import { id } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
@@ -50,6 +56,7 @@ export function createDefaultData(): FinanceData {
       incomeLowPercent: 10,
       incomeHighPercent: 30,
       currentSavings: 0,
+      fixedExpenses: [],
     },
   }
 }
@@ -97,6 +104,21 @@ export function normalizeData(value: unknown): FinanceData {
       }
     })
 
+  const rawFixedExpenses = Array.isArray(raw.emergencyFund?.fixedExpenses)
+    ? raw.emergencyFund.fixedExpenses
+    : []
+  const fixedExpenses: FixedEmergencyExpense[] = rawFixedExpenses
+    .filter(
+      (expense): expense is FixedEmergencyExpense =>
+        Boolean(expense) && typeof expense.id === 'string',
+    )
+    .map((expense) => ({
+      id: expense.id,
+      name: stringOr(expense.name, 'Emergency expense'),
+      amount: numberOrZero(expense.amount),
+      notes: typeof expense.notes === 'string' ? expense.notes : undefined,
+    }))
+
   return {
     version: DATA_VERSION,
     income: {
@@ -111,6 +133,7 @@ export function normalizeData(value: unknown): FinanceData {
       incomeLowPercent: numberOrZero(raw.emergencyFund?.incomeLowPercent) || 10,
       incomeHighPercent: numberOrZero(raw.emergencyFund?.incomeHighPercent) || 30,
       currentSavings: numberOrZero(raw.emergencyFund?.currentSavings),
+      fixedExpenses,
     },
   }
 }

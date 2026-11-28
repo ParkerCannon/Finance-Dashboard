@@ -185,6 +185,7 @@ describe('emergency fund calculations', () => {
         incomeLowPercent: 10,
         incomeHighPercent: 30,
         currentSavings: 9000,
+        fixedExpenses: [],
       },
       categories: [
         { id: 'essential', name: 'Essential', color: '#22c55e', isEssential: true, sortOrder: 0 },
@@ -230,6 +231,42 @@ describe('emergency fund calculations', () => {
     expect(summary.incomeHighTarget).toBe(30000)
     expect(summary.expensesProgress).toBeCloseTo(0.5, 6)
     expect(summary.monthsCovered).toBeCloseTo(3, 6)
+  })
+
+  it('adds fixed emergency expenses to the expenses-based target', () => {
+    const base = createDefaultData()
+    const data: FinanceData = {
+      ...base,
+      emergencyFund: {
+        targetMonths: 6,
+        incomeLowPercent: 10,
+        incomeHighPercent: 30,
+        currentSavings: 5000,
+        fixedExpenses: [
+          { id: 'car', name: 'Car repair', amount: 6000 },
+          { id: 'deductible', name: 'Health deductible', amount: 2000 },
+        ],
+      },
+      categories: [
+        { id: 'essential', name: 'Essential', color: '#22c55e', isEssential: true, sortOrder: 0 },
+      ],
+      expenses: [
+        {
+          id: 'rent',
+          name: 'Rent',
+          amount: 2500,
+          frequency: 'monthly',
+          categoryId: 'essential',
+        },
+      ],
+    }
+
+    const summary = calculateEmergencyFund(data)
+
+    expect(summary.essentialExpensesSubtotal).toBe(15000)
+    expect(summary.fixedCostsTotal).toBe(8000)
+    expect(summary.expensesTarget).toBe(23000)
+    expect(summary.expensesProgress).toBeCloseTo(5000 / 23000, 6)
   })
 
   it('respects an individual essential override', () => {

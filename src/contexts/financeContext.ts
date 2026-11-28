@@ -4,6 +4,7 @@ import type {
   EmergencyFundSettings,
   Expense,
   FinanceData,
+  FixedEmergencyExpense,
   IncomeData,
 } from '../types/finance'
 
@@ -11,6 +12,9 @@ export interface FinanceContextValue {
   data: FinanceData
   setIncome: (value: Partial<IncomeData>) => void
   setEmergencyFund: (value: Partial<EmergencyFundSettings>) => void
+  addFixedEmergencyExpense: (value: Omit<FixedEmergencyExpense, 'id'>) => void
+  updateFixedEmergencyExpense: (id: string, value: Partial<FixedEmergencyExpense>) => void
+  deleteFixedEmergencyExpense: (id: string) => void
   addCategory: (value: Omit<Category, 'id' | 'sortOrder'>) => void
   updateCategory: (id: string, value: Partial<Category>) => void
   deleteCategory: (

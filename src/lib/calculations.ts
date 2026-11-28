@@ -161,7 +161,13 @@ export function calculateEmergencyFund(data: FinanceData): EmergencyFundSummary 
     .sort((a, b) => b.monthlyTotal - a.monthlyTotal)
 
   const settings = data.emergencyFund
-  const expensesTarget = essentialMonthlyExpenses * clampNonNegative(settings.targetMonths)
+  const fixedCostsTotal = (settings.fixedExpenses ?? []).reduce(
+    (sum, expense) => sum + clampNonNegative(expense.amount),
+    0,
+  )
+  const essentialExpensesSubtotal =
+    essentialMonthlyExpenses * clampNonNegative(settings.targetMonths)
+  const expensesTarget = essentialExpensesSubtotal + fixedCostsTotal
   const incomeLowTarget =
     clampNonNegative(data.income.annualIncome) * clampNonNegative(settings.incomeLowPercent) / 100
   const incomeHighTarget =
@@ -176,6 +182,8 @@ export function calculateEmergencyFund(data: FinanceData): EmergencyFundSummary 
     monthlyExpenses,
     essentialMonthlyExpenses,
     netCashFlow: monthlyIncome - monthlyExpenses,
+    essentialExpensesSubtotal,
+    fixedCostsTotal,
     expensesTarget,
     incomeLowTarget,
     incomeHighTarget,

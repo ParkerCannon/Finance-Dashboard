@@ -31,11 +31,19 @@ export interface IncomeData {
   otherMonthlyIncome: number
 }
 
+export interface FixedEmergencyExpense {
+  id: string
+  name: string
+  amount: number
+  notes?: string
+}
+
 export interface EmergencyFundSettings {
   targetMonths: number
   incomeLowPercent: number
   incomeHighPercent: number
   currentSavings: number
+  fixedExpenses: FixedEmergencyExpense[]
 }
 
 export interface FinanceData {
@@ -59,6 +67,8 @@ export interface EmergencyFundSummary {
   monthlyExpenses: number
   essentialMonthlyExpenses: number
   netCashFlow: number
+  essentialExpensesSubtotal: number
+  fixedCostsTotal: number
   expensesTarget: number
   incomeLowTarget: number
   incomeHighTarget: number

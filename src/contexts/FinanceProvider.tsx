@@ -4,6 +4,7 @@ import type {
   EmergencyFundSettings,
   Expense,
   FinanceData,
+  FixedEmergencyExpense,
   IncomeData,
 } from '../types/finance'
 import { id } from '../lib/formatters'
@@ -13,6 +14,9 @@ import { FinanceContext, type FinanceContextValue } from './financeContext'
 type Action =
   | { type: 'set-income'; value: Partial<IncomeData> }
   | { type: 'set-emergency-fund'; value: Partial<EmergencyFundSettings> }
+  | { type: 'add-fixed-emergency-expense'; value: FixedEmergencyExpense }
+  | { type: 'update-fixed-emergency-expense'; id: string; value: Partial<FixedEmergencyExpense> }
+  | { type: 'delete-fixed-emergency-expense'; id: string }
   | { type: 'add-category'; value: Category }
   | { type: 'update-category'; id: string; value: Partial<Category> }
   | {
@@ -35,6 +39,34 @@ function reducer(state: FinanceData, action: Action): FinanceData {
       return { ...state, income: { ...state.income, ...action.value } }
     case 'set-emergency-fund':
       return { ...state, emergencyFund: { ...state.emergencyFund, ...action.value } }
+    case 'add-fixed-emergency-expense':
+      return {
+        ...state,
+        emergencyFund: {
+          ...state.emergencyFund,
+          fixedExpenses: [...state.emergencyFund.fixedExpenses, action.value],
+        },
+      }
+    case 'update-fixed-emergency-expense':
+      return {
+        ...state,
+        emergencyFund: {
+          ...state.emergencyFund,
+          fixedExpenses: state.emergencyFund.fixedExpenses.map((expense) =>
+            expense.id === action.id ? { ...expense, ...action.value } : expense,
+          ),
+        },
+      }
+    case 'delete-fixed-emergency-expense':
+      return {
+        ...state,
+        emergencyFund: {
+          ...state.emergencyFund,
+          fixedExpenses: state.emergencyFund.fixedExpenses.filter(
+            (expense) => expense.id !== action.id,
+          ),
+        },
+      }
     case 'add-category':
       return { ...state, categories: [...state.categories, action.value] }
     case 'update-category':
@@ -116,6 +148,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setIncome: (income) => dispatch({ type: 'set-income', value: income }),
       setEmergencyFund: (emergencyFund) =>
         dispatch({ type: 'set-emergency-fund', value: emergencyFund }),
+      addFixedEmergencyExpense: (expense) =>
+        dispatch({ type: 'add-fixed-emergency-expense', value: { ...expense, id: id() } }),
+      updateFixedEmergencyExpense: (expenseId, expense) =>
+        dispatch({ type: 'update-fixed-emergency-expense', id: expenseId, value: expense }),
+      deleteFixedEmergencyExpense: (expenseId) =>
+        dispatch({ type: 'delete-fixed-emergency-expense', id: expenseId }),
       addCategory: (category) =>
         dispatch({
           type: 'add-category',
