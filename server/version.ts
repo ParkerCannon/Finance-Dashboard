@@ -17,6 +17,12 @@ function git(args: string[]): string | null {
   }
 }
 
+export function formatAppVersion(packageVersion: string, commit: string): string {
+  const safeVersion = packageVersion || 'unknown'
+  const shortCommit = commit === 'unavailable' ? '' : commit.slice(0, 7)
+  return shortCommit ? `${safeVersion} (${shortCommit})` : safeVersion
+}
+
 export function getPackageVersion(): string {
   try {
     const packageJson = JSON.parse(readFileSync(resolve(projectRoot, 'package.json'), 'utf8')) as {

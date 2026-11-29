@@ -18,7 +18,7 @@ import {
   normalizeAllocationShares,
   reorderAllocationOrder,
 } from '../lib/allocationSettings'
-import { savingsAllocationId } from '../lib/calculations'
+import { EMERGENCY_FUND_GOAL_ID, savingsAllocationId } from '../lib/calculations'
 import { convertFinanceData } from '../lib/currencyConversion'
 import { fetchRate } from '../lib/frankfurter'
 import { reorderIds, reorderSubsetOrder } from '../lib/reorder'
@@ -66,6 +66,7 @@ type Action =
   | { type: 'move-allocation-priority'; id: string; direction: -1 | 1 }
   | { type: 'reorder-allocation-priority'; id: string; targetIndex: number }
   | { type: 'reorder-savings-allocation'; id: string; targetIndex: number }
+  | { type: 'reorder-dashboard-goals'; id: string; targetIndex: number }
   | { type: 'normalize-allocations' }
   | { type: 'update-savings-goal'; id: string; value: Partial<SavingsGoalInputs> }
   | { type: 'add-savings-goal'; value: SavingsGoal }
@@ -304,6 +305,38 @@ function reducer(state: FinanceData, action: Action): FinanceData {
         },
       }
     }
+    case 'reorder-dashboard-goals': {
+      const dashboardGoalOrder = reorderIds(
+        state.dashboardGoalOrder,
+        action.id,
+        action.targetIndex,
+      )
+      if (dashboardGoalOrder === state.dashboardGoalOrder) return state
+
+      const savingsIds = state.calculators.savingsGoals
+        .map((goal) => savingsAllocationId(goal.id))
+        .filter((id) => state.calculators.allocationOrder.includes(id))
+      const nextSavingsIds = dashboardGoalOrder.filter((id) => savingsIds.includes(id))
+      const allocationOrder = reorderSubsetOrder(
+        state.calculators.allocationOrder,
+        savingsIds,
+        action.id,
+        nextSavingsIds.indexOf(action.id),
+      )
+      const sortOrderById = new Map(nextSavingsIds.map((id, index) => [id, index]))
+      return {
+        ...state,
+        dashboardGoalOrder,
+        calculators: {
+          ...state.calculators,
+          allocationOrder,
+          savingsGoals: state.calculators.savingsGoals.map((goal) => ({
+            ...goal,
+            sortOrder: sortOrderById.get(savingsAllocationId(goal.id)) ?? goal.sortOrder,
+          })),
+        },
+      }
+    }
     case 'normalize-allocations':
       return normalizeAllocationShares(state)
     case 'update-savings-goal':
@@ -316,31 +349,41 @@ function reducer(state: FinanceData, action: Action): FinanceData {
           ),
         },
       }
-    case 'add-savings-goal':
+    case 'add-savings-goal': {
+      const allocationId = savingsAllocationId(action.value.id)
+      const dashboardGoalOrder = state.dashboardGoalOrder.includes(allocationId)
+        ? state.dashboardGoalOrder
+        : [
+            ...state.dashboardGoalOrder.filter((id) => id !== EMERGENCY_FUND_GOAL_ID),
+            allocationId,
+            EMERGENCY_FUND_GOAL_ID,
+          ]
       return {
         ...state,
+        dashboardGoalOrder,
         calculators: {
           ...state.calculators,
-          allocationOrder: [
-            ...state.calculators.allocationOrder,
-            savingsAllocationId(action.value.id),
-          ],
+          allocationOrder: [...state.calculators.allocationOrder, allocationId],
           savingsGoals: [...state.calculators.savingsGoals, action.value],
         },
       }
-    case 'delete-savings-goal':
+    }
+    case 'delete-savings-goal': {
+      const allocationId = savingsAllocationId(action.id)
       return {
         ...state,
+        dashboardGoalOrder: state.dashboardGoalOrder.filter((id) => id !== allocationId),
         calculators: {
           ...state.calculators,
           allocationOrder: state.calculators.allocationOrder.filter(
-            (allocationId) => allocationId !== savingsAllocationId(action.id),
+            (id) => id !== allocationId,
           ),
           savingsGoals: state.calculators.savingsGoals
             .filter((goal) => goal.id !== action.id)
             .map((goal, index) => ({ ...goal, sortOrder: index })),
         },
       }
+    }
     case 'move-savings-goal': {
       const sorted = [...state.calculators.savingsGoals].sort((a, b) => a.sortOrder - b.sortOrder)
       const currentIndex = sorted.findIndex((goal) => goal.id === action.id)
@@ -430,6 +473,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'reorder-allocation-priority', id: allocationId, targetIndex }),
       reorderSavingsAllocation: (allocationId, targetIndex) =>
         dispatch({ type: 'reorder-savings-allocation', id: allocationId, targetIndex }),
+      reorderDashboardGoals: (goalId, targetIndex) =>
+        dispatch({ type: 'reorder-dashboard-goals', id: goalId, targetIndex }),
       normalizeAllocations: () => dispatch({ type: 'normalize-allocations' }),
       updateSavingsGoal: (goalId, value) =>
         dispatch({ type: 'update-savings-goal', id: goalId, value }),

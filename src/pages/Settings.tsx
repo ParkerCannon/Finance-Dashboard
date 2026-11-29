@@ -8,6 +8,7 @@ import {
   type FrankfurterCurrency,
 } from '../lib/frankfurter'
 import { normalizeCurrencyCode } from '../lib/formatters'
+import { exportProfilePdf } from '../lib/profilePdf'
 import { APP_VERSION } from '../version'
 
 const rateFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 })
@@ -93,11 +94,23 @@ export function Settings() {
 
   useEffect(() => {
     let active = true
-    fetchVersion().then((info) => {
-      if (active) setVersionInfo(info)
-    })
+    const refreshVersion = () => {
+      fetchVersion().then((info) => {
+        if (active && info) setVersionInfo(info)
+      })
+    }
+
+    refreshVersion()
+    window.addEventListener('focus', refreshVersion)
+    const handleVisibilityChange = () => {
+      if (!document.hidden) refreshVersion()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
     return () => {
       active = false
+      window.removeEventListener('focus', refreshVersion)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [])
 
@@ -120,6 +133,15 @@ export function Settings() {
   const handleExport = () => {
     exportData(data)
     setMessage('Backup downloaded. Store it somewhere outside this project folder.')
+  }
+
+  const handleProfilePdf = async () => {
+    try {
+      await exportProfilePdf(data, { versionLabel: versionInfo?.version ?? APP_VERSION })
+      setMessage('PDF profile downloaded. It was generated locally in your browser.')
+    } catch {
+      setMessage('Could not create the PDF profile. Try again.')
+    }
   }
 
   const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -264,10 +286,14 @@ export function Settings() {
         </div>
         <p className="muted">
           Finance ThinkDash stores income, expenses, and settings only in this browser. Export a
-          backup regularly. Never commit backup files to the GitHub repository.
+          backup regularly. Need something shareable? Generate a polished PDF profile. Never commit
+          backup files to the GitHub repository.
         </p>
         <div className="button-row">
-          <button className="button primary" type="button" onClick={handleExport}>
+          <button className="button primary" type="button" onClick={() => void handleProfilePdf()}>
+            Export PDF profile
+          </button>
+          <button className="button secondary" type="button" onClick={handleExport}>
             Export JSON backup
           </button>
           <label className="button secondary file-button">

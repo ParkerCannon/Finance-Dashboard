@@ -4,12 +4,18 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { MathTextArea } from '../components/MathTextArea'
 import { MathTextInput } from '../components/MathTextInput'
 import { Modal } from '../components/Modal'
+import { ViewToggle } from '../components/ViewToggle'
 import { useDragReorder } from '../hooks/useDragReorder'
 import { useFinance } from '../hooks/useFinance'
 import { useMonthlyBudget } from '../hooks/useMonthlyBudget'
 import { FREQUENCY_LABELS, normalizeToMonthly } from '../lib/calculations'
 import { formatCurrency } from '../lib/formatters'
 import { normalizeNumericInput } from '../lib/inputParsing'
+import {
+  periodLabel,
+  scaleToPeriod,
+  type SpendingPeriod,
+} from '../lib/spendingPeriod'
 import type { Category, Expense, ExpenseFrequency } from '../types/finance'
 
 const CATEGORY_COLORS = [
@@ -69,6 +75,7 @@ export function Expenses() {
   const [pendingCategoryDelete, setPendingCategoryDelete] = useState<Category | null>(null)
   const [pendingExpenseDelete, setPendingExpenseDelete] = useState<Expense | null>(null)
   const [activeSpendCategoryId, setActiveSpendCategoryId] = useState<string | null>(null)
+  const [spendingPeriod, setSpendingPeriod] = useState<SpendingPeriod>('monthly')
   const [deleteMode, setDeleteMode] = useState<'delete-expenses' | 'reassign'>('reassign')
   const [reassignToId, setReassignToId] = useState('')
 
@@ -149,7 +156,7 @@ export function Expenses() {
       expensesTotal,
       remainingIncome,
       slices,
-      totalLabel: remainingIncome > 0 ? 'Monthly income' : 'Monthly expenses',
+      totalLabel: remainingIncome > 0 ? 'Income' : 'Expenses',
     }
   }, [sortedCategories, monthlyByCategory, budget])
 
@@ -247,33 +254,47 @@ export function Expenses() {
         <div className="panel-header">
           <div>
             <span className="eyebrow">Spending overview</span>
-            <h2>Monthly income and spending</h2>
+            <h2>{periodLabel(spendingPeriod)} income and spending</h2>
             <p className="panel-subtitle">
-              Percentages are shares of monthly income after normalizing expenses. Hover a slice,
-              legend item, or category card to inspect it.
+              Percentages are shares of {periodLabel(spendingPeriod).toLowerCase()} income after
+              normalizing expenses. Hover a slice, legend item, or category card to inspect it.
             </p>
           </div>
+          <ViewToggle
+            label="Spending period"
+            value={spendingPeriod}
+            options={[
+              { value: 'monthly', label: 'Monthly' },
+              { value: 'annual', label: 'Annual' },
+            ]}
+            onChange={setSpendingPeriod}
+          />
         </div>
 
         {spendingOverview.slices.length === 0 ? (
           <p className="empty-state">
-            Add income or expenses to see how your monthly money is allocated.
+            Add income or expenses to see how your money is allocated.
           </p>
         ) : (
           <CategoryPieChart
             slices={spendingOverview.slices}
             totalMonthly={spendingOverview.chartTotal}
-            totalLabel={spendingOverview.totalLabel}
+            totalLabel={`${periodLabel(spendingPeriod)} ${spendingOverview.totalLabel.toLowerCase()}`}
+            period={spendingPeriod}
             activeCategoryId={activeSpendCategoryId}
             onActiveCategoryChange={setActiveSpendCategoryId}
           />
         )}
         <p className="muted chart-income-note">
           {spendingOverview.remainingIncome > 0
-            ? `${formatCurrency(spendingOverview.remainingIncome)} of monthly income remaining after expenses.`
+            ? `${formatCurrency(
+                scaleToPeriod(spendingOverview.remainingIncome, spendingPeriod),
+              )} of ${periodLabel(spendingPeriod).toLowerCase()} income remaining after expenses.`
             : monthlyIncome <= 0
               ? 'Add monthly income on the Income page to see what is left after expenses.'
-              : `Monthly expenses exceed income by ${formatCurrency(spendingOverview.expensesTotal - monthlyIncome)}.`}
+              : `${periodLabel(spendingPeriod)} expenses exceed income by ${formatCurrency(
+                  scaleToPeriod(spendingOverview.expensesTotal - monthlyIncome, spendingPeriod),
+                )}.`}
         </p>
       </section>
 

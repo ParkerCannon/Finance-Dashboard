@@ -6,7 +6,7 @@ import {
   normalizeData,
 } from '../lib/storage'
 import { DEFAULT_CALCULATOR_ORDER } from '../lib/calculatorOrder'
-import { savingsAllocationId } from '../lib/calculations'
+import { EMERGENCY_FUND_GOAL_ID, savingsAllocationId } from '../lib/calculations'
 
 describe('stored calculator settings', () => {
   it('migrates saved data without calculator settings', () => {
@@ -87,6 +87,52 @@ describe('stored calculator settings', () => {
     expect(data.calculators.loan.budgetExtraPrincipal).toBe(1000)
   })
 
+  it('defaults dashboard goal order to savings goals then the emergency fund', () => {
+    const data = createDefaultData()
+
+    expect(data.dashboardGoalOrder).toEqual([
+      savingsAllocationId(data.calculators.savingsGoals[0].id),
+      EMERGENCY_FUND_GOAL_ID,
+    ])
+  })
+
+  it('seeds dashboard goal order from allocation order for older saved data', () => {
+    const legacy = JSON.parse(JSON.stringify(createDefaultData()))
+    legacy.version = 8
+    delete legacy.dashboardGoalOrder
+    legacy.calculators.allocationOrder = [
+      'loan',
+      savingsAllocationId(legacy.calculators.savingsGoals[0].id),
+      'mortgage',
+    ]
+
+    const data = normalizeData(legacy)
+
+    expect(data.dashboardGoalOrder).toEqual([
+      savingsAllocationId(data.calculators.savingsGoals[0].id),
+      EMERGENCY_FUND_GOAL_ID,
+    ])
+  })
+
+  it('repairs a saved dashboard goal order with unknown ids and missing goals', () => {
+    const original = createDefaultData()
+    const newGoal = createSavingsGoal(1, { id: 'goal-new' })
+    original.calculators.savingsGoals.push(newGoal)
+    ;(original as { dashboardGoalOrder: string[] }).dashboardGoalOrder = [
+      'unknown',
+      EMERGENCY_FUND_GOAL_ID,
+      savingsAllocationId(newGoal.id),
+    ]
+
+    const data = normalizeData(JSON.parse(JSON.stringify(original)))
+
+    expect(data.dashboardGoalOrder).toEqual([
+      EMERGENCY_FUND_GOAL_ID,
+      savingsAllocationId(newGoal.id),
+      savingsAllocationId(original.calculators.savingsGoals[0].id),
+    ])
+  })
+
   it('creates defaults in the requested primary currency', () => {
     expect(createDefaultData().primaryCurrency).toBe('USD')
     expect(createDefaultData('eur').primaryCurrency).toBe('EUR')
@@ -108,6 +154,25 @@ describe('stored calculator settings', () => {
     expect(createDefaultData().emergencyFund.incomeHighPercent).toBe(100)
     expect(data.emergencyFund.incomeLowPercent).toBe(60)
     expect(data.emergencyFund.incomeHighPercent).toBe(100)
+  })
+
+  it('defaults emergency fund target months to 12 while preserving saved values', () => {
+    const legacy = {
+      version: 1,
+      income: { monthlyTakeHome: 4000, annualIncome: 48000, otherMonthlyIncome: 0 },
+      categories: [],
+      expenses: [],
+      emergencyFund: { currentSavings: 0, fixedExpenses: [] },
+    }
+
+    const defaulted = createDefaultData()
+    const seeded = normalizeData(legacy)
+    const legacyWithTarget = { ...legacy, emergencyFund: { ...legacy.emergencyFund, targetMonths: 6 } }
+    const preserved = normalizeData(legacyWithTarget)
+
+    expect(defaulted.emergencyFund.targetMonths).toBe(12)
+    expect(seeded.emergencyFund.targetMonths).toBe(12)
+    expect(preserved.emergencyFund.targetMonths).toBe(6)
   })
 
   it('seeds default categories when saved categories are empty', () => {

@@ -14,6 +14,7 @@ import type {
 import { DEFAULT_CALCULATOR_ORDER, normalizeCalculatorOrder } from './calculatorOrder'
 import {
   calculateMonthlyBudget,
+  EMERGENCY_FUND_GOAL_ID,
   roundCurrency,
   savingsAllocationId,
   surplusPercentFromAmount,
@@ -21,7 +22,7 @@ import {
 import { DEFAULT_PRIMARY_CURRENCY, id, normalizeCurrencyCode } from './formatters'
 
 export const STORAGE_KEY = 'finance-thinkdash-data-v1'
-export const DATA_VERSION = 8
+export const DATA_VERSION = 9
 const ALLOCATION_MIGRATION_VERSION = 5
 const SURPLUS_MODE_MIGRATION_VERSION = 8
 
@@ -104,12 +105,13 @@ export function createDefaultData(
     categories,
     expenses: [],
     emergencyFund: {
-      targetMonths: 6,
+      targetMonths: 12,
       incomeLowPercent: 60,
       incomeHighPercent: 100,
       currentSavings: 0,
       fixedExpenses: [],
     },
+    dashboardGoalOrder: [savingsAllocationId(defaultSavingsGoal.id), EMERGENCY_FUND_GOAL_ID],
     calculators: {
       budgetConstraints: {
         enabled: true,
@@ -406,6 +408,29 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
   }
 }
 
+function normalizeDashboardGoalOrder(
+  value: unknown,
+  allocationOrder: string[],
+  savingsGoals: SavingsGoal[],
+): string[] {
+  const validIds = new Set([
+    ...savingsGoals.map((goal) => savingsAllocationId(goal.id)),
+    EMERGENCY_FUND_GOAL_ID,
+  ])
+  const source = Array.isArray(value) ? value : allocationOrder
+  const order = source.filter(
+    (id): id is string => typeof id === 'string' && validIds.has(id),
+  )
+  const seen = new Set(order)
+  for (const id of validIds) {
+    if (!seen.has(id)) {
+      order.push(id)
+      seen.add(id)
+    }
+  }
+  return order
+}
+
 function migrateSurplusInputModes(data: FinanceData): FinanceData {
   const remainingIncome = calculateMonthlyBudget(data).remainingIncome
   const { loan, mortgage, savingsGoals } = data.calculators
@@ -522,6 +547,12 @@ export function normalizeData(value: unknown): FinanceData {
           calculators.allocationOrder,
         )
 
+  const dashboardGoalOrder = normalizeDashboardGoalOrder(
+    raw.dashboardGoalOrder,
+    allocationOrder,
+    calculators.savingsGoals,
+  )
+
   const normalized: FinanceData = {
     version: DATA_VERSION,
     primaryCurrency: normalizeCurrencyCode(raw.primaryCurrency),
@@ -533,12 +564,13 @@ export function normalizeData(value: unknown): FinanceData {
     categories,
     expenses,
     emergencyFund: {
-      targetMonths: numberOrZero(raw.emergencyFund?.targetMonths) || 6,
+      targetMonths: numberOrZero(raw.emergencyFund?.targetMonths) || 12,
       incomeLowPercent: numberOrZero(raw.emergencyFund?.incomeLowPercent) || 60,
       incomeHighPercent: numberOrZero(raw.emergencyFund?.incomeHighPercent) || 100,
       currentSavings: numberOrZero(raw.emergencyFund?.currentSavings),
       fixedExpenses,
     },
+    dashboardGoalOrder,
     calculators: { ...calculators, allocationOrder },
   }
 

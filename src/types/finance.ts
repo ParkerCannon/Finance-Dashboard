@@ -125,6 +125,7 @@ export interface FinanceData {
   categories: Category[]
   expenses: Expense[]
   emergencyFund: EmergencyFundSettings
+  dashboardGoalOrder: string[]
   calculators: CalculatorSettings
 }
 

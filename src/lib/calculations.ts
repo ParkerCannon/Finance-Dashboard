@@ -94,6 +94,7 @@ export function resolveMonthlyContribution(
 }
 
 export const SAVINGS_ALLOCATION_PREFIX = 'savings:'
+export const EMERGENCY_FUND_GOAL_ID = 'emergency-fund'
 
 export function savingsAllocationId(goalId: string): string {
   return `${SAVINGS_ALLOCATION_PREFIX}${goalId}`

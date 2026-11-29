@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { getApiProxyTarget, getRuntimePorts } from '../config/ports.js'
 import { checkForUpdate, runUpdate } from './update.js'
 import {
+  formatAppVersion,
   getCommitDate,
   getLocalCommit,
   getPackageVersion,
@@ -41,7 +42,7 @@ app.use('/api', (request: Request, response: Response, next: NextFunction) => {
 
 app.get('/api/version', (_request: Request, response: Response) => {
   response.json({
-    version: getPackageVersion(),
+    version: formatAppVersion(getPackageVersion(), getLocalCommit()),
     commit: getLocalCommit().slice(0, 12),
     commitDate: getCommitDate(),
     dirty: hasLocalChanges(),

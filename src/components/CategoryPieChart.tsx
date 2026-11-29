@@ -1,4 +1,5 @@
 import { formatCurrency } from '../lib/formatters'
+import { periodUnitLabel, periodWord, scaleToPeriod, type SpendingPeriod } from '../lib/spendingPeriod'
 
 export interface CategorySpendSlice {
   id: string
@@ -12,6 +13,7 @@ interface CategoryPieChartProps {
   slices: CategorySpendSlice[]
   totalMonthly: number
   totalLabel?: string
+  period?: SpendingPeriod
   activeCategoryId: string | null
   onActiveCategoryChange: (categoryId: string | null) => void
 }
@@ -52,12 +54,16 @@ export function CategoryPieChart({
   slices,
   totalMonthly,
   totalLabel = 'Monthly income',
+  period = 'monthly',
   activeCategoryId,
   onActiveCategoryChange,
 }: CategoryPieChartProps) {
   const activeSlice = slices.find((slice) => slice.id === activeCategoryId) ?? null
   const visibleSlices = slices.filter((slice) => slice.monthlyTotal > 0)
   const hasActiveSpend = activeSlice !== null && activeSlice.monthlyTotal > 0
+  const unitLabel = periodUnitLabel(period)
+  const periodName = periodWord(period)
+  const amountFor = (monthlyTotal: number) => formatCurrency(scaleToPeriod(monthlyTotal, period))
 
   const arcs = visibleSlices.reduce<
     Array<{ slice: CategorySpendSlice; startAngle: number; endAngle: number }>
@@ -74,14 +80,14 @@ export function CategoryPieChart({
           className="pie-chart"
           viewBox="0 0 160 160"
           role="img"
-          aria-label="Monthly income and spending breakdown"
+          aria-label={`Income and spending breakdown per ${periodName}`}
         >
           {arcs.map(({ slice, startAngle, endAngle }) => {
             const isActive = activeCategoryId === slice.id
             const isDimmed = hasActiveSpend && !isActive
-            const label = `${slice.name}: ${percentageLabel(slice.percentage)}, ${formatCurrency(
+            const label = `${slice.name}: ${percentageLabel(slice.percentage)}, ${amountFor(
               slice.monthlyTotal,
-            )} per month`
+            )} per ${periodName}`
 
             return (
               <path
@@ -110,19 +116,19 @@ export function CategoryPieChart({
             <>
               <span>{activeSlice.name}</span>
               <strong>{percentageLabel(activeSlice.percentage)}</strong>
-              <small>{formatCurrency(activeSlice.monthlyTotal)}/mo</small>
+              <small>{amountFor(activeSlice.monthlyTotal)}{unitLabel}</small>
             </>
           ) : (
             <>
               <span>{totalLabel}</span>
-              <strong>{formatCurrency(totalMonthly)}</strong>
+              <strong>{amountFor(totalMonthly)}</strong>
               <small>{visibleSlices.length} slices</small>
             </>
           )}
         </div>
       </div>
 
-      <div className="pie-legend" aria-label="Monthly income breakdown">
+      <div className="pie-legend" aria-label={`Income breakdown per ${periodName}`}>
         {visibleSlices.map((slice) => (
           <button
             type="button"
@@ -137,7 +143,7 @@ export function CategoryPieChart({
             <span className="color-dot small" style={{ backgroundColor: slice.color }} />
             <span className="pie-legend-copy">
               <strong>{slice.name}</strong>
-              <small>{formatCurrency(slice.monthlyTotal)}/mo</small>
+              <small>{amountFor(slice.monthlyTotal)}{unitLabel}</small>
             </span>
             <span className="pie-legend-percent">{percentageLabel(slice.percentage)}</span>
           </button>

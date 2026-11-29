@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react'
+import type { DragEvent, KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ProgressBar } from '../components/ProgressBar'
 import { SpendingChart } from '../components/SpendingChart'
@@ -9,6 +9,7 @@ import { useFinance } from '../hooks/useFinance'
 import {
   calculateEmergencyFund,
   calculateSavingsGoal,
+  EMERGENCY_FUND_GOAL_ID,
   savingsAllocationId,
 } from '../lib/calculations'
 import { formatCurrency, formatDate, formatNumber } from '../lib/formatters'
@@ -24,32 +25,53 @@ function formatDuration(months: number | null): string {
 }
 
 export function Dashboard() {
-  const { data, reorderSavingsAllocation } = useFinance()
+  const { data, reorderDashboardGoals } = useFinance()
   const allocation = useBudgetAllocation()
   const summary = calculateEmergencyFund(data)
   const incomeTarget = (summary.incomeLowTarget + summary.incomeHighTarget) / 2
   const primaryTarget = summary.expensesTarget > 0 ? summary.expensesTarget : incomeTarget
-  const allocationIndex = (goalId: string): number => {
-    const index = data.calculators.allocationOrder.indexOf(savingsAllocationId(goalId))
-    return index < 0 ? Number.MAX_SAFE_INTEGER : index
-  }
-  const goals = [...data.calculators.savingsGoals].sort(
-    (a, b) => allocationIndex(a.id) - allocationIndex(b.id) || a.sortOrder - b.sortOrder,
+  const goalIds = (() => {
+    const validIds = new Set([
+      ...data.calculators.savingsGoals.map((goal) => savingsAllocationId(goal.id)),
+      EMERGENCY_FUND_GOAL_ID,
+    ])
+    const ids = data.dashboardGoalOrder.filter((id) => validIds.has(id))
+    const seen = new Set(ids)
+    for (const id of validIds) {
+      if (!seen.has(id)) ids.push(id)
+    }
+    return ids
+  })()
+  const goalById = new Map(
+    data.calculators.savingsGoals.map((goal) => [savingsAllocationId(goal.id), goal]),
   )
-  const goalIds = goals.map((goal) => savingsAllocationId(goal.id))
   const goalDrag = useDragReorder({
-    onReorder: (allocationId, targetIndex) =>
-      reorderSavingsAllocation(allocationId, targetIndex),
+    onReorder: (goalId, targetIndex) => reorderDashboardGoals(goalId, targetIndex),
   })
 
   function handleGoalKeyDown(
     event: KeyboardEvent<HTMLLIElement>,
-    allocationId: string,
+    goalId: string,
     index: number,
   ) {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
-    reorderSavingsAllocation(allocationId, index + (event.key === 'ArrowDown' ? 1 : -1))
+    reorderDashboardGoals(goalId, index + (event.key === 'ArrowDown' ? 1 : -1))
+  }
+
+  function goalDragProps(goalId: string) {
+    return {
+      className: `${goalDrag.itemClass(goalId)} dashboard-goal-row`,
+      draggable: true,
+      tabIndex: 0,
+      title: 'Drag to reorder',
+      onDragStart: (event: DragEvent<HTMLLIElement>) => goalDrag.start(event, goalId, true),
+      onDragOver: (event: DragEvent<HTMLLIElement>) => goalDrag.over(event, goalId),
+      onDrop: (event: DragEvent<HTMLLIElement>) => goalDrag.drop(event, goalIds),
+      onDragEnd: goalDrag.reset,
+      onKeyDown: (event: KeyboardEvent<HTMLLIElement>) =>
+        handleGoalKeyDown(event, goalId, goalIds.indexOf(goalId)),
+    }
   }
 
   const targetMonths = data.emergencyFund.targetMonths
@@ -95,7 +117,7 @@ export function Dashboard() {
             </Link>
           </div>
 
-          {goals.length === 0 ? (
+          {data.calculators.savingsGoals.length === 0 ? (
             <p className="muted">
               No savings goals yet. Add one in the discretionary savings calculator to see its
               progress here.
@@ -103,8 +125,36 @@ export function Dashboard() {
           ) : null}
 
           <ol className="dashboard-goals">
-            {goals.map((goal) => {
-              const goalAllocation = allocation.byId[savingsAllocationId(goal.id)]
+            {goalIds.map((goalId) => {
+              const goal = goalById.get(goalId)
+              if (!goal) {
+                return (
+                  <li
+                    {...goalDragProps(goalId)}
+                    key={goalId}
+                    className={`${goalDrag.itemClass(goalId)} dashboard-goal-row emergency-fund-goal`}
+                    aria-label="Emergency fund. Drag to reorder, or use arrow keys."
+                  >
+                    <div className="dashboard-goal-heading">
+                      <strong>Emergency fund</strong>
+                      <span>{formatCurrency(summary.currentSavings)} saved</span>
+                    </div>
+                    <ProgressBar label="Emergency fund progress" value={emergencyProgress} />
+                    <div className="dashboard-goal-meta">
+                      <span>Target: {formatCurrency(primaryTarget)}</span>
+                      <span>
+                        Timeline: {formatNumber(summary.monthsCovered)} / {formatNumber(targetMonths)}{' '}
+                        months covered
+                      </span>
+                      <Link className="text-link" to="/emergency-fund">
+                        Open planner →
+                      </Link>
+                    </div>
+                  </li>
+                )
+              }
+
+              const goalAllocation = allocation.byId[goalId]
               const monthlyContribution = goalAllocation?.effective ?? 0
               const projection = calculateSavingsGoal({
                 ...goal,
@@ -113,23 +163,9 @@ export function Dashboard() {
 
               return (
                 <li
-                  className={`${goalDrag.itemClass(savingsAllocationId(goal.id))} dashboard-goal-row`}
-                  key={goal.id}
-                  draggable
-                  tabIndex={0}
+                  {...goalDragProps(goalId)}
+                  key={goalId}
                   aria-label={`${goal.goalName || 'Savings goal'}. Drag to reorder, or use arrow keys.`}
-                  title="Drag to reorder"
-                  onDragStart={(event) => goalDrag.start(event, savingsAllocationId(goal.id))}
-                  onDragOver={(event) => goalDrag.over(event, savingsAllocationId(goal.id))}
-                  onDrop={(event) => goalDrag.drop(event, goalIds)}
-                  onDragEnd={goalDrag.reset}
-                  onKeyDown={(event) =>
-                    handleGoalKeyDown(
-                      event,
-                      savingsAllocationId(goal.id),
-                      goalIds.indexOf(savingsAllocationId(goal.id)),
-                    )
-                  }
                 >
                   <div className="dashboard-goal-heading">
                     <strong>{goal.goalName || 'Savings goal'}</strong>
@@ -149,24 +185,6 @@ export function Dashboard() {
                 </li>
               )
             })}
-
-            <li className="dashboard-goal-row emergency-fund-goal">
-              <div className="dashboard-goal-heading">
-                <strong>Emergency fund</strong>
-                <span>{formatCurrency(summary.currentSavings)} saved</span>
-              </div>
-              <ProgressBar label="Emergency fund progress" value={emergencyProgress} />
-              <div className="dashboard-goal-meta">
-                <span>Target: {formatCurrency(primaryTarget)}</span>
-                <span>
-                  Timeline: {formatNumber(summary.monthsCovered)} / {formatNumber(targetMonths)}{' '}
-                  months covered
-                </span>
-                <Link className="text-link" to="/emergency-fund">
-                  Open planner →
-                </Link>
-              </div>
-            </li>
           </ol>
         </section>
 

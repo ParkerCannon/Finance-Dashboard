@@ -47,6 +47,7 @@ export interface FinanceContextValue {
   moveAllocationPriority: (id: string, direction: -1 | 1) => void
   reorderAllocationPriority: (id: string, targetIndex: number) => void
   reorderSavingsAllocation: (id: string, targetIndex: number) => void
+  reorderDashboardGoals: (id: string, targetIndex: number) => void
   normalizeAllocations: () => void
   updateSavingsGoal: (id: string, value: Partial<SavingsGoalInputs>) => void
   addSavingsGoal: () => void
