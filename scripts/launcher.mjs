@@ -84,15 +84,25 @@ function runCommand(command, args, label) {
   })
 }
 
-async function isServerReady() {
+function normalizePath(value) {
+  const normalized = resolve(String(value))
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+}
+
+async function getRunningServerInfo() {
   try {
     const response = await fetch(`${url}/api/version`, {
       signal: AbortSignal.timeout(1500),
     })
-    return response.ok
+    if (!response.ok) return null
+    return await response.json()
   } catch {
-    return false
+    return null
   }
+}
+
+async function isServerReady() {
+  return Boolean(await getRunningServerInfo())
 }
 
 function openDetached(command, args, onError) {
@@ -181,10 +191,25 @@ process.on('SIGTERM', stopServer)
 async function main() {
   console.log('Finance ThinkDash launcher')
 
-  if (await isServerReady()) {
-    console.log(`Server already running at ${url}`)
-    openBrowser()
-    return
+  const running = await getRunningServerInfo()
+  if (running) {
+    const runningRoot = typeof running.projectRoot === 'string' ? running.projectRoot : ''
+    if (runningRoot && normalizePath(runningRoot) === normalizePath(projectRoot)) {
+      console.log(`Server already running at ${url}`)
+      openBrowser()
+      return
+    }
+
+    console.error(`A Finance ThinkDash server is already running at ${url}, but it belongs to a different folder.`)
+    if (runningRoot) {
+      console.error(`Running server folder: ${runningRoot}`)
+    } else {
+      console.error('Running server folder: unavailable (older server version)')
+    }
+    console.error(`This launcher folder:   ${projectRoot}`)
+    console.error('Stop the other Finance ThinkDash server and run this launcher again.')
+    console.error('If needed, close the old terminal/window serving that folder or change API_PORT/HOST.')
+    throw new Error('Port is already in use by another Finance ThinkDash server.')
   }
 
   const nodeModulesPath = join(projectRoot, 'node_modules')

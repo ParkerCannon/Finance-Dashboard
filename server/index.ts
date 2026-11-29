@@ -46,6 +46,7 @@ app.get('/api/version', (_request: Request, response: Response) => {
     commit: getLocalCommit().slice(0, 12),
     commitDate: getCommitDate(),
     dirty: hasLocalChanges(),
+    projectRoot,
   })
 })
 
