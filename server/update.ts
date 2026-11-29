@@ -116,6 +116,12 @@ export async function runUpdate(): Promise<{ ok: boolean; message: string; outpu
   const output: string[] = []
   const lockBefore = lockfileHash()
 
+  if (!existsSync(resolve(projectRoot, '.git'))) {
+    output.push('This install folder is not a Git checkout, so it cannot pull updates from GitHub.')
+    output.push('To enable in-app updates, clone the repository from GitHub and run it from that folder.')
+    return { ok: false, message: 'Updates require a Git checkout.', output }
+  }
+
   const pull = await runCommand('git', ['pull', '--ff-only', 'origin', 'main'])
   output.push(...pull.output)
   if (!pull.ok) return failedUpdate(output)
