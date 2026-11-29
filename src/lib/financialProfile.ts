@@ -2,6 +2,7 @@ import type { FinanceData } from '../types/finance'
 import {
   buildBudgetAllocationRequests,
   calculateEmergencyFund,
+  calculateHourlyIncome,
   calculateMonthlyBudget,
   calculateSavingsGoal,
   normalizeToMonthly,
@@ -66,6 +67,7 @@ export interface FinancialProfileReport {
   versionLabel: string
   annualIncomeSpent: ProfileAnnualIncomeSpent
   stats: ProfileStat[]
+  incomeSnapshotMetrics: ProfileStat[]
   spendingRows: ProfileSpendingRow[]
   spendingTotal: ProfileDetailRow
   remainingIncome: ProfileDetailRow
@@ -184,6 +186,7 @@ export function buildFinancialProfile(
   const annualSpent = scaleToPeriod(budget.monthlyExpenses, 'annual')
   const annualIncome = scaleToPeriod(budget.monthlyIncome, 'annual')
   const annualIncomeSpentPercent = annualIncome > 0 ? (annualSpent / annualIncome) * 100 : 0
+  const hourly = calculateHourlyIncome(data.calculators.hourlyIncome)
 
   const settings = data.emergencyFund
   const incomeLowPercent = Math.min(settings.incomeLowPercent, settings.incomeHighPercent)
@@ -207,6 +210,13 @@ export function buildFinancialProfile(
       { label: 'Monthly expenses', value: money(budget.monthlyExpenses) },
       { label: 'Remaining income', value: money(budget.remainingIncome) },
       { label: 'Annual income on file', value: money(data.income.annualIncome) },
+    ],
+    incomeSnapshotMetrics: [
+      { label: 'Estimated take-home pay for the year', value: money(hourly.netAnnual) },
+      { label: 'Tax withholding', value: formatPercent(data.calculators.hourlyIncome.taxPercent) },
+      { label: 'Estimated taxes', value: money(hourly.estimatedTaxes) },
+      { label: 'Overtime pay', value: money(hourly.overtimePay) },
+      { label: 'Current savings', value: money(data.emergencyFund.currentSavings) },
     ],
     spendingRows,
     spendingTotal: {

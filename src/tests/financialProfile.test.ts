@@ -37,6 +37,14 @@ describe('financial profile report', () => {
       percent: '30%',
     })
     expect(report.annualIncomeSpent.summary).toContain('spent of')
+    expect(report.incomeSnapshotMetrics).toHaveLength(5)
+    expect(report.incomeSnapshotMetrics.map((metric) => metric.label)).toEqual([
+      'Estimated take-home pay for the year',
+      'Tax withholding',
+      'Estimated taxes',
+      'Overtime pay',
+      'Current savings',
+    ])
     expect(report.emergencyRows.find((row) => row.label === 'Target months')?.value).toBe(
       '12 months',
     )

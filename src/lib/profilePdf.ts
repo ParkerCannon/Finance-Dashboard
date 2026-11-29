@@ -71,7 +71,7 @@ function colorFromHex(hex: string): Rgb {
 }
 
 function drawAnnualIncomeHero(doc: jsPDF, report: FinancialProfileReport, y: number): number {
-  const height = 20
+  const height = 18
   setFill(doc, SURFACE)
   setStroke(doc, LINE)
   doc.roundedRect(MARGIN, y, CONTENT_WIDTH, height, 4, 4, 'FD')
@@ -81,15 +81,15 @@ function drawAnnualIncomeHero(doc: jsPDF, report: FinancialProfileReport, y: num
 
   setText(doc, MUTED)
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8)
-  doc.text('ANNUAL INCOME SPENT', MARGIN + 10, y + 7)
+  doc.setFontSize(7.5)
+  doc.text('ANNUAL INCOME SPENT', MARGIN + 10, y + 6.5)
 
   setText(doc, INK)
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11.5)
+  doc.setFontSize(10.5)
   const summaryLines = doc.splitTextToSize(report.annualIncomeSpent.summary, CONTENT_WIDTH - 16) as string[]
-  doc.text(summaryLines[0] ?? report.annualIncomeSpent.summary, MARGIN + 10, y + 14.5)
-  return y + height + 6
+  doc.text(summaryLines[0] ?? report.annualIncomeSpent.summary, MARGIN + 10, y + 13.5)
+  return y + height + 4
 }
 
 function drawPageHeader(doc: jsPDF, report: FinancialProfileReport, top = MARGIN): number {
@@ -137,9 +137,9 @@ function drawStatCards(
   stats: FinancialProfileReport['stats'],
   y: number,
 ): number {
-  const gap = 6
+  const gap = 4
   const cardWidth = (CONTENT_WIDTH - gap) / 2
-  const cardHeight = 23
+  const cardHeight = 20
 
   stats.forEach((stat, index) => {
     const column = index % 2
@@ -151,19 +151,47 @@ function drawStatCards(
     setStroke(doc, LINE)
     doc.roundedRect(x, cardY, cardWidth, cardHeight, 3, 3, 'FD')
     setFill(doc, PRIMARY)
-    doc.circle(x + 6, cardY + 7, 1.6, 'F')
+    doc.circle(x + 6, cardY + 6.5, 1.5, 'F')
 
     setText(doc, MUTED)
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8)
-    doc.text(stat.label, x + 11, cardY + 9)
+    doc.setFontSize(7.5)
+    doc.text(stat.label, x + 11, cardY + 8)
     setText(doc, INK)
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(12)
-    doc.text(stat.value, x + 6, cardY + 18)
+    doc.setFontSize(11)
+    doc.text(stat.value, x + 6, cardY + 16)
   })
 
   return y + Math.ceil(stats.length / 2) * (cardHeight + gap)
+}
+
+function drawCompactMetrics(doc: jsPDF, metrics: Array<{ label: string; value: string }>, y: number): number {
+  if (metrics.length === 0) return y
+  const gap = 3
+  const cardWidth = (CONTENT_WIDTH - gap * (metrics.length - 1)) / metrics.length
+  const cardHeight = 16
+
+  metrics.forEach((metric, index) => {
+    const x = MARGIN + index * (cardWidth + gap)
+    setFill(doc, SURFACE)
+    setStroke(doc, LINE)
+    doc.roundedRect(x, y, cardWidth, cardHeight, 2, 2, 'FD')
+
+    setText(doc, MUTED)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(6.5)
+    const labelLines = doc.splitTextToSize(metric.label, cardWidth - 4) as string[]
+    doc.text(labelLines.slice(0, 2), x + 2, y + 4.5)
+
+    setText(doc, INK)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.5)
+    const valueLines = doc.splitTextToSize(metric.value, cardWidth - 4) as string[]
+    doc.text(valueLines[0] ?? metric.value, x + 2, y + 13)
+  })
+
+  return y + cardHeight + 4
 }
 
 function ensureRoom(doc: jsPDF, needed: number, y: number, report: FinancialProfileReport): number {
@@ -283,7 +311,7 @@ function drawSpendingPieChart(
   const rows = report.spendingRows.filter((row) => row.monthlyValue > 0)
   if (rows.length === 0) return startY
 
-  const chartSize = 52
+  const chartSize = 46
   const chartHeight = chartSize + 4
   let y = ensure ? ensureRoom(doc, chartHeight, startY, report) : startY
   const chartX = MARGIN + (CONTENT_WIDTH - chartSize) / 2
@@ -339,27 +367,27 @@ function drawSpendingBreakdowns(
     amount: 28,
     share: tableWidth - 36 - 28,
   }
-  const labelHeight = 7
-  const headerHeight = 9
-  const rowHeight = 9
-  const blockHeight = labelHeight + headerHeight + Math.max(rows.length, 1) * rowHeight + 6
+  const labelHeight = 6
+  const headerHeight = 8
+  const rowHeight = 8
+  const blockHeight = labelHeight + headerHeight + Math.max(rows.length, 1) * rowHeight + 4
   let y = ensure ? ensureRoom(doc, blockHeight, startY, report) : startY
 
   const drawBreakdown = (left: number, label: string, amountValue: (row: FinancialProfileReport['spendingRows'][number]) => string) => {
     setText(doc, MUTED)
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(8)
-    doc.text(label, left, y + 5)
+    doc.setFontSize(7.5)
+    doc.text(label, left, y + 4.5)
 
     const tableY = y + labelHeight
     setFill(doc, PRIMARY)
     doc.roundedRect(left, tableY, tableWidth, headerHeight, 2, 2, 'F')
     setText(doc, WHITE)
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(8)
-    doc.text('Category', left + 3, tableY + 6)
-    doc.text('Amount', left + columns.name + columns.amount - 3, tableY + 6, { align: 'right' })
-    doc.text('Share', left + tableWidth - 3, tableY + 6, { align: 'right' })
+    doc.setFontSize(7.5)
+    doc.text('Category', left + 3, tableY + 5.5)
+    doc.text('Amount', left + columns.name + columns.amount - 3, tableY + 5.5, { align: 'right' })
+    doc.text('Share', left + tableWidth - 3, tableY + 5.5, { align: 'right' })
 
     let rowY = tableY + headerHeight
     rows.forEach((row, rowIndex) => {
@@ -439,10 +467,12 @@ export async function buildProfilePdfDocument(
   drawPageBackground(doc)
   let y = drawPageHeader(doc, report, MARGIN) + 8
   y = drawAnnualIncomeHero(doc, report, y) + 10
-  y = drawStatCards(doc, report.stats, y) + 10
+  y = drawStatCards(doc, report.stats, y) + 4
+  y = ensureRoom(doc, 20, y, report)
+  y = drawCompactMetrics(doc, report.incomeSnapshotMetrics, y) + 4
   const spendingRowsCount = Math.max(report.spendingRows.length, 1)
   const hasSpendingChart = report.spendingRows.some((row) => row.monthlyValue > 0)
-  const spendingBlockHeight = 16 + (hasSpendingChart ? 56 : 0) + (22 + spendingRowsCount * 9) + 2
+  const spendingBlockHeight = 16 + (hasSpendingChart ? 50 : 0) + (20 + spendingRowsCount * 8) + 2
   y = ensureRoom(doc, spendingBlockHeight, y, report)
   y = drawSectionTitle(doc, 'Spending overview', 'Monthly and annualized amounts by category.', y) + 2
   y = drawSpendingPieChart(doc, report, y, false)
