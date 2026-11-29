@@ -274,16 +274,19 @@ function drawTable<T>(
   return y + 8
 }
 
-function drawSpendingPieChart(doc: jsPDF, report: FinancialProfileReport, startY: number): number {
+function drawSpendingPieChart(
+  doc: jsPDF,
+  report: FinancialProfileReport,
+  startY: number,
+  ensure = true,
+): number {
   const rows = report.spendingRows.filter((row) => row.monthlyValue > 0)
   if (rows.length === 0) return startY
 
   const chartSize = 52
-  const legendX = MARGIN + chartSize + 10
-  const legendWidth = CONTENT_WIDTH - chartSize - 10
-  const legendRowHeight = 7
-  const legendHeight = Math.max(chartSize, rows.length * legendRowHeight + 4)
-  let y = ensureRoom(doc, legendHeight + 6, startY, report)
+  const chartHeight = chartSize + 4
+  let y = ensure ? ensureRoom(doc, chartHeight, startY, report) : startY
+  const chartX = MARGIN + (CONTENT_WIDTH - chartSize) / 2
 
   if (typeof document !== 'undefined') {
     const canvas = document.createElement('canvas')
@@ -315,28 +318,19 @@ function drawSpendingPieChart(doc: jsPDF, report: FinancialProfileReport, startY
       }
 
       const dataUrl = canvas.toDataURL('image/png')
-      doc.addImage(dataUrl, 'PNG', MARGIN, y, chartSize, chartSize)
+      doc.addImage(dataUrl, 'PNG', chartX, y, chartSize, chartSize)
     }
   }
 
-  let legendY = y + 2
-  for (const row of rows) {
-    if (legendY + legendRowHeight > y + legendHeight) break
-    setFill(doc, colorFromHex(row.color))
-    doc.circle(legendX + 2, legendY + 1.8, 1.8, 'F')
-    setText(doc, INK)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8)
-    const label = `${row.name}  ${row.monthly}  ${row.percentage}`
-    const lines = doc.splitTextToSize(label, legendWidth - 8) as string[]
-    doc.text(lines[0] ?? label, legendX + 6, legendY + 3)
-    legendY += legendRowHeight
-  }
-
-  return y + legendHeight + 4
+  return y + chartHeight
 }
 
-function drawSpendingBreakdowns(doc: jsPDF, report: FinancialProfileReport, startY: number): number {
+function drawSpendingBreakdowns(
+  doc: jsPDF,
+  report: FinancialProfileReport,
+  startY: number,
+  ensure = true,
+): number {
   const rows = report.spendingRows
   const gap = 6
   const tableWidth = (CONTENT_WIDTH - gap) / 2
@@ -349,7 +343,7 @@ function drawSpendingBreakdowns(doc: jsPDF, report: FinancialProfileReport, star
   const headerHeight = 9
   const rowHeight = 9
   const blockHeight = labelHeight + headerHeight + Math.max(rows.length, 1) * rowHeight + 6
-  let y = ensureRoom(doc, blockHeight, startY, report)
+  let y = ensure ? ensureRoom(doc, blockHeight, startY, report) : startY
 
   const drawBreakdown = (left: number, label: string, amountValue: (row: FinancialProfileReport['spendingRows'][number]) => string) => {
     setText(doc, MUTED)
@@ -446,10 +440,13 @@ export async function buildProfilePdfDocument(
   let y = drawPageHeader(doc, report, MARGIN) + 8
   y = drawAnnualIncomeHero(doc, report, y) + 10
   y = drawStatCards(doc, report.stats, y) + 10
-  y = ensureRoom(doc, 30, y, report)
+  const spendingRowsCount = Math.max(report.spendingRows.length, 1)
+  const hasSpendingChart = report.spendingRows.some((row) => row.monthlyValue > 0)
+  const spendingBlockHeight = 16 + (hasSpendingChart ? 56 : 0) + (22 + spendingRowsCount * 9) + 2
+  y = ensureRoom(doc, spendingBlockHeight, y, report)
   y = drawSectionTitle(doc, 'Spending overview', 'Monthly and annualized amounts by category.', y) + 2
-  y = drawSpendingPieChart(doc, report, y)
-  y = drawSpendingBreakdowns(doc, report, y)
+  y = drawSpendingPieChart(doc, report, y, false)
+  y = drawSpendingBreakdowns(doc, report, y, false)
   y = drawTable(
     doc,
     'Emergency fund',
