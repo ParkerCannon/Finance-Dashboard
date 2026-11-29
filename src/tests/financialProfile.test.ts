@@ -31,6 +31,12 @@ describe('financial profile report', () => {
       monthly: '$1,200.00',
       annual: '$14,400.00',
     })
+    expect(report.annualIncomeSpent).toMatchObject({
+      amount: '$14,400.00',
+      annualIncome: '$48,000.00',
+      percent: '30%',
+    })
+    expect(report.annualIncomeSpent.summary).toContain('spent of')
     expect(report.emergencyRows.find((row) => row.label === 'Target months')?.value).toBe(
       '12 months',
     )

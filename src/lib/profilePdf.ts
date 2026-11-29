@@ -29,12 +29,14 @@ const MARGIN = 16
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
 const BOTTOM_LIMIT = PAGE_HEIGHT - 26
 
-const NAVY: Rgb = [15, 23, 42]
-const INK: Rgb = [30, 41, 59]
-const MUTED: Rgb = [100, 116, 139]
-const PRIMARY: Rgb = [99, 102, 241]
-const SURFACE: Rgb = [241, 245, 249]
-const LINE: Rgb = [226, 232, 240]
+const PAGE_BG: Rgb = [11, 18, 32]
+const NAVY: Rgb = [17, 24, 39]
+const INK: Rgb = [241, 245, 249]
+const MUTED: Rgb = [148, 163, 184]
+const PRIMARY: Rgb = [129, 140, 248]
+const SURFACE: Rgb = [30, 41, 59]
+const ROW_ALT: Rgb = [22, 32, 51]
+const LINE: Rgb = [51, 65, 85]
 const WHITE: Rgb = [255, 255, 255]
 
 function setFill(doc: jsPDF, color: Rgb): void {
@@ -47,6 +49,11 @@ function setStroke(doc: jsPDF, color: Rgb): void {
 
 function setText(doc: jsPDF, color: Rgb): void {
   doc.setTextColor(color[0], color[1], color[2])
+}
+
+function drawPageBackground(doc: jsPDF): void {
+  setFill(doc, PAGE_BG)
+  doc.rect(0, 0, PAGE_WIDTH, PAGE_HEIGHT, 'F')
 }
 
 function colorFromHex(hex: string): Rgb {
@@ -63,28 +70,52 @@ function colorFromHex(hex: string): Rgb {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
 }
 
-function drawPageHeader(doc: jsPDF, report: FinancialProfileReport): void {
-  setFill(doc, NAVY)
-  doc.roundedRect(MARGIN, MARGIN, CONTENT_WIDTH, 40, 5, 5, 'F')
+function drawAnnualIncomeHero(doc: jsPDF, report: FinancialProfileReport, y: number): number {
+  const height = 20
+  setFill(doc, SURFACE)
+  setStroke(doc, LINE)
+  doc.roundedRect(MARGIN, y, CONTENT_WIDTH, height, 4, 4, 'FD')
   setFill(doc, PRIMARY)
-  doc.rect(MARGIN, MARGIN + 5, 3, 30, 'F')
+  doc.roundedRect(MARGIN, y, 4, height, 4, 4, 'F')
+  doc.rect(MARGIN + 2, y, 2, height, 'F')
+
+  setText(doc, MUTED)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8)
+  doc.text('ANNUAL INCOME SPENT', MARGIN + 10, y + 7)
+
+  setText(doc, INK)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11.5)
+  const summaryLines = doc.splitTextToSize(report.annualIncomeSpent.summary, CONTENT_WIDTH - 16) as string[]
+  doc.text(summaryLines[0] ?? report.annualIncomeSpent.summary, MARGIN + 10, y + 14.5)
+  return y + height + 6
+}
+
+function drawPageHeader(doc: jsPDF, report: FinancialProfileReport, top = MARGIN): number {
+  const height = 40
+  setFill(doc, NAVY)
+  doc.roundedRect(MARGIN, top, CONTENT_WIDTH, height, 5, 5, 'F')
+  setFill(doc, PRIMARY)
+  doc.rect(MARGIN, top + 5, 3, 30, 'F')
 
   setText(doc, WHITE)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(21)
-  doc.text('Finance ThinkDash', MARGIN + 12, MARGIN + 17)
+  doc.text('Finance ThinkDash', MARGIN + 12, top + 17)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(10)
-  doc.text('Financial profile', MARGIN + 12, MARGIN + 27)
+  doc.text('Financial profile', MARGIN + 12, top + 27)
   doc.setFontSize(8)
   doc.setTextColor(203, 213, 225)
-  doc.text(`Generated ${report.generatedAt}`, MARGIN + 12, MARGIN + 35)
-  doc.text(`Currency: ${report.currency}`, PAGE_WIDTH - MARGIN - 12, MARGIN + 17, {
+  doc.text(`Generated ${report.generatedAt}`, MARGIN + 12, top + 35)
+  doc.text(`Currency: ${report.currency}`, PAGE_WIDTH - MARGIN - 12, top + 17, {
     align: 'right',
   })
   if (report.versionLabel) {
-    doc.text(report.versionLabel, PAGE_WIDTH - MARGIN - 12, MARGIN + 27, { align: 'right' })
+    doc.text(report.versionLabel, PAGE_WIDTH - MARGIN - 12, top + 27, { align: 'right' })
   }
+  return top + height
 }
 
 function drawSectionTitle(doc: jsPDF, title: string, subtitle: string, y: number): number {
@@ -138,8 +169,9 @@ function drawStatCards(
 function ensureRoom(doc: jsPDF, needed: number, y: number, report: FinancialProfileReport): number {
   if (y + needed <= BOTTOM_LIMIT) return y
   doc.addPage()
-  drawPageHeader(doc, report)
-  return MARGIN + 50
+  drawPageBackground(doc)
+  const headerBottom = drawPageHeader(doc, report, MARGIN)
+  return headerBottom + 10
 }
 
 function drawCell(
@@ -183,7 +215,9 @@ function drawTable<T>(
   report: FinancialProfileReport,
 ): number {
   let y = ensureRoom(doc, 30, startY, report)
-  y = drawSectionTitle(doc, title, subtitle, y) + 2
+  if (title) {
+    y = drawSectionTitle(doc, title, subtitle, y) + 2
+  }
 
   const tableWidth = columns.reduce((total, column) => total + column.width, 0)
   const headerHeight = 9
@@ -205,10 +239,8 @@ function drawTable<T>(
   rows.forEach((row, rowIndex) => {
     const rowHeight = 9
     y = ensureRoom(doc, rowHeight, y, report)
-    if (rowIndex % 2 === 0) {
-      setFill(doc, SURFACE)
-      doc.rect(MARGIN, y, tableWidth, rowHeight, 'F')
-    }
+    setFill(doc, rowIndex % 2 === 0 ? SURFACE : ROW_ALT)
+    doc.rect(MARGIN, y, tableWidth, rowHeight, 'F')
 
     let cellX = MARGIN
     for (const column of columns) {
@@ -239,6 +271,68 @@ function drawTable<T>(
   }
 
   return y + 8
+}
+
+function drawSpendingPieChart(doc: jsPDF, report: FinancialProfileReport, startY: number): number {
+  const rows = report.spendingRows.filter((row) => row.monthlyValue > 0)
+  if (rows.length === 0) return startY
+
+  const chartSize = 52
+  const legendX = MARGIN + chartSize + 10
+  const legendWidth = CONTENT_WIDTH - chartSize - 10
+  const legendRowHeight = 7
+  const legendHeight = Math.max(chartSize, rows.length * legendRowHeight + 4)
+  let y = ensureRoom(doc, legendHeight + 6, startY, report)
+
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas')
+    const scale = 8
+    canvas.width = chartSize * scale
+    canvas.height = chartSize * scale
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      const total = rows.reduce((sum, row) => sum + row.monthlyValue, 0)
+      const cx = canvas.width / 2
+      const cy = canvas.height / 2
+      const radius = (canvas.width / 2) - 4 * scale
+      let startAngle = -Math.PI / 2
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      for (const row of rows) {
+        const slice = total > 0 ? (row.monthlyValue / total) * Math.PI * 2 : 0
+        const endAngle = startAngle + slice
+        ctx.beginPath()
+        ctx.moveTo(cx, cy)
+        ctx.arc(cx, cy, radius, startAngle, endAngle)
+        ctx.closePath()
+        ctx.fillStyle = row.color
+        ctx.fill()
+        ctx.strokeStyle = '#0B1220'
+        ctx.lineWidth = 2 * scale
+        ctx.stroke()
+        startAngle = endAngle
+      }
+
+      const dataUrl = canvas.toDataURL('image/png')
+      doc.addImage(dataUrl, 'PNG', MARGIN, y, chartSize, chartSize)
+    }
+  }
+
+  let legendY = y + 2
+  for (const row of rows) {
+    if (legendY + legendRowHeight > y + legendHeight) break
+    setFill(doc, colorFromHex(row.color))
+    doc.circle(legendX + 2, legendY + 1.8, 1.8, 'F')
+    setText(doc, INK)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    const label = `${row.name}  ${row.monthly}  ${row.percentage}`
+    const lines = doc.splitTextToSize(label, legendWidth - 8) as string[]
+    doc.text(lines[0] ?? label, legendX + 6, legendY + 3)
+    legendY += legendRowHeight
+  }
+
+  return y + legendHeight + 4
 }
 
 function drawNotes(doc: jsPDF, report: FinancialProfileReport, startY: number): number {
@@ -290,14 +384,17 @@ export async function buildProfilePdfDocument(
     subject: 'Local financial profile export',
     creator: 'Finance ThinkDash',
   })
-  drawPageHeader(doc, report)
-
-  let y = MARGIN + 50
+  drawPageBackground(doc)
+  let y = drawAnnualIncomeHero(doc, report, MARGIN)
+  y = drawPageHeader(doc, report, y) + 10
   y = drawStatCards(doc, report.stats, y) + 10
+  y = ensureRoom(doc, 30, y, report)
+  y = drawSectionTitle(doc, 'Spending overview', 'Monthly and annualized amounts by category.', y) + 2
+  y = drawSpendingPieChart(doc, report, y)
   y = drawTable(
     doc,
-    'Spending overview',
-    'Monthly and annualized amounts by category.',
+    '',
+    '',
     [
       { header: 'Category', width: 66, value: (row) => row.name, color: (row) => colorFromHex(row.color) },
       { header: 'Monthly', width: 38, align: 'right', value: (row) => row.monthly },

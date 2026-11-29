@@ -28,6 +28,8 @@ export interface ProfileSpendingRow {
   monthly: string
   annual: string
   percentage: string
+  monthlyValue: number
+  shareValue: number
 }
 
 export interface ProfileDetailRow {
@@ -51,10 +53,18 @@ export interface ProfileAllocationRow {
   amount: string
 }
 
+export interface ProfileAnnualIncomeSpent {
+  amount: string
+  annualIncome: string
+  percent: string
+  summary: string
+}
+
 export interface FinancialProfileReport {
   generatedAt: string
   currency: string
   versionLabel: string
+  annualIncomeSpent: ProfileAnnualIncomeSpent
   stats: ProfileStat[]
   spendingRows: ProfileSpendingRow[]
   spendingTotal: ProfileDetailRow
@@ -133,15 +143,19 @@ export function buildFinancialProfile(
       monthly: money(row.monthlyTotal),
       annual: money(scaleToPeriod(row.monthlyTotal, 'annual')),
       percentage: formatPercent(percentageFor(row.monthlyTotal)),
+      monthlyValue: roundCurrency(row.monthlyTotal),
+      shareValue: percentageFor(row.monthlyTotal),
     }))
 
   if (budget.remainingIncome > 0) {
     spendingRows.push({
       name: 'Remaining income',
-      color: '#111827',
+      color: '#94A3B8',
       monthly: money(budget.remainingIncome),
       annual: money(scaleToPeriod(budget.remainingIncome, 'annual')),
       percentage: formatPercent(percentageFor(budget.remainingIncome)),
+      monthlyValue: roundCurrency(budget.remainingIncome),
+      shareValue: percentageFor(budget.remainingIncome),
     })
   }
 
@@ -167,6 +181,10 @@ export function buildFinancialProfile(
     amount: money(allocation.effective),
   }))
 
+  const annualSpent = scaleToPeriod(budget.monthlyExpenses, 'annual')
+  const annualIncome = scaleToPeriod(budget.monthlyIncome, 'annual')
+  const annualIncomeSpentPercent = annualIncome > 0 ? (annualSpent / annualIncome) * 100 : 0
+
   const settings = data.emergencyFund
   const incomeLowPercent = Math.min(settings.incomeLowPercent, settings.incomeHighPercent)
   const incomeHighPercent = Math.max(settings.incomeLowPercent, settings.incomeHighPercent)
@@ -175,6 +193,15 @@ export function buildFinancialProfile(
     generatedAt: formatGeneratedAt(generatedAt),
     currency,
     versionLabel: options.versionLabel ?? '',
+    annualIncomeSpent: {
+      amount: money(annualSpent),
+      annualIncome: money(annualIncome),
+      percent: formatPercent(annualIncomeSpentPercent),
+      summary:
+        annualIncome > 0
+          ? `${money(annualSpent)} spent of ${money(annualIncome)} annual income · ${formatPercent(annualIncomeSpentPercent)}`
+          : `${money(annualSpent)} spent annually · Annual income not set`,
+    },
     stats: [
       { label: 'Monthly income', value: money(budget.monthlyIncome) },
       { label: 'Monthly expenses', value: money(budget.monthlyExpenses) },
