@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { Modal } from '../components/Modal'
 import { useFinance } from '../hooks/useFinance'
 import { exportData, parseImportedData } from '../lib/exportImport'
 import {
@@ -8,7 +9,7 @@ import {
   type FrankfurterCurrency,
 } from '../lib/frankfurter'
 import { normalizeCurrencyCode } from '../lib/formatters'
-import { exportProfilePdf } from '../lib/profilePdf'
+import { exportProfilePdf, type ProfilePdfTheme } from '../lib/profilePdf'
 import { APP_VERSION } from '../version'
 
 const rateFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 })
@@ -77,6 +78,7 @@ async function fetchVersion(): Promise<VersionInfo | null> {
 export function Settings() {
   const { data, changePrimaryCurrency, replaceAll, resetAll } = useFinance()
   const [message, setMessage] = useState('')
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false)
   const [currencyOptions, setCurrencyOptions] = useState<FrankfurterCurrency[]>([])
   const [convertingTo, setConvertingTo] = useState('')
   const [retryCurrency, setRetryCurrency] = useState('')
@@ -135,10 +137,16 @@ export function Settings() {
     setMessage('Backup downloaded. Store it somewhere outside this project folder.')
   }
 
-  const handleProfilePdf = async () => {
+  const handleProfilePdf = async (theme: ProfilePdfTheme) => {
+    setPdfDialogOpen(false)
     try {
-      await exportProfilePdf(data, { versionLabel: versionInfo?.version ?? APP_VERSION })
-      setMessage('PDF profile downloaded. It was generated locally in your browser.')
+      await exportProfilePdf(data, {
+        versionLabel: versionInfo?.version ?? APP_VERSION,
+        theme,
+      })
+      setMessage(
+        `PDF profile downloaded in ${theme} mode. It was generated locally in your browser.`,
+      )
     } catch {
       setMessage('Could not create the PDF profile. Try again.')
     }
@@ -290,7 +298,7 @@ export function Settings() {
           backup files to the GitHub repository.
         </p>
         <div className="button-row">
-          <button className="button primary" type="button" onClick={() => void handleProfilePdf()}>
+          <button className="button primary" type="button" onClick={() => setPdfDialogOpen(true)}>
             Export PDF profile
           </button>
           <button className="button secondary" type="button" onClick={handleExport}>
@@ -369,6 +377,28 @@ export function Settings() {
           Reset all local data
         </button>
       </section>
+
+      {pdfDialogOpen ? (
+        <Modal
+          title="Export PDF profile"
+          onClose={() => setPdfDialogOpen(false)}
+          footer={
+            <>
+              <button className="button secondary" type="button" onClick={() => setPdfDialogOpen(false)}>
+                Cancel
+              </button>
+              <button className="button secondary" type="button" onClick={() => void handleProfilePdf('dark')}>
+                Dark mode
+              </button>
+              <button className="button primary" type="button" onClick={() => void handleProfilePdf('light')}>
+                Light mode
+              </button>
+            </>
+          }
+        >
+          <p>Choose a theme for the exported PDF. The file is generated locally in your browser.</p>
+        </Modal>
+      ) : null}
 
       {confirmReset ? (
         <ConfirmDialog

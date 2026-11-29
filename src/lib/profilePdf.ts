@@ -11,8 +11,11 @@ import {
 type Rgb = [number, number, number]
 type Align = 'left' | 'right'
 
+export type ProfilePdfTheme = 'dark' | 'light'
+
 export interface ExportProfilePdfOptions extends BuildFinancialProfileOptions {
   fileName?: string
+  theme?: ProfilePdfTheme
 }
 
 interface TableColumn<T> {
@@ -23,21 +26,49 @@ interface TableColumn<T> {
   color?: (row: T) => Rgb
 }
 
+interface PdfThemeColors {
+  pageBg: Rgb
+  navy: Rgb
+  ink: Rgb
+  muted: Rgb
+  primary: Rgb
+  surface: Rgb
+  rowAlt: Rgb
+  line: Rgb
+  white: Rgb
+}
+
 const PAGE_WIDTH = 210
 const PAGE_HEIGHT = 297
 const MARGIN = 16
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
 const BOTTOM_LIMIT = PAGE_HEIGHT - 26
 
-const PAGE_BG: Rgb = [11, 18, 32]
-const NAVY: Rgb = [17, 24, 39]
-const INK: Rgb = [241, 245, 249]
-const MUTED: Rgb = [148, 163, 184]
-const PRIMARY: Rgb = [129, 140, 248]
-const SURFACE: Rgb = [30, 41, 59]
-const ROW_ALT: Rgb = [22, 32, 51]
-const LINE: Rgb = [51, 65, 85]
-const WHITE: Rgb = [255, 255, 255]
+const DARK_THEME: PdfThemeColors = {
+  pageBg: [11, 18, 32],
+  navy: [17, 24, 39],
+  ink: [241, 245, 249],
+  muted: [148, 163, 184],
+  primary: [129, 140, 248],
+  surface: [30, 41, 59],
+  rowAlt: [22, 32, 51],
+  line: [51, 65, 85],
+  white: [255, 255, 255],
+}
+
+const LIGHT_THEME: PdfThemeColors = {
+  pageBg: [248, 250, 252],
+  navy: [30, 41, 59],
+  ink: [15, 23, 42],
+  muted: [71, 85, 105],
+  primary: [79, 70, 229],
+  surface: [255, 255, 255],
+  rowAlt: [241, 245, 249],
+  line: [203, 213, 225],
+  white: [255, 255, 255],
+}
+
+let C: PdfThemeColors = DARK_THEME
 
 function setFill(doc: jsPDF, color: Rgb): void {
   doc.setFillColor(color[0], color[1], color[2])
@@ -52,7 +83,7 @@ function setText(doc: jsPDF, color: Rgb): void {
 }
 
 function drawPageBackground(doc: jsPDF): void {
-  setFill(doc, PAGE_BG)
+  setFill(doc, C.pageBg)
   doc.rect(0, 0, PAGE_WIDTH, PAGE_HEIGHT, 'F')
 }
 
@@ -66,25 +97,25 @@ function colorFromHex(hex: string): Rgb {
           .join('')
       : clean
   const value = Number.parseInt(normalized.slice(0, 6), 16)
-  if (!Number.isFinite(value)) return PRIMARY
+  if (!Number.isFinite(value)) return C.primary
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
 }
 
 function drawAnnualIncomeHero(doc: jsPDF, report: FinancialProfileReport, y: number): number {
   const height = 18
-  setFill(doc, SURFACE)
-  setStroke(doc, LINE)
+  setFill(doc, C.surface)
+  setStroke(doc, C.line)
   doc.roundedRect(MARGIN, y, CONTENT_WIDTH, height, 4, 4, 'FD')
-  setFill(doc, PRIMARY)
+  setFill(doc, C.primary)
   doc.roundedRect(MARGIN, y, 4, height, 4, 4, 'F')
   doc.rect(MARGIN + 2, y, 2, height, 'F')
 
-  setText(doc, MUTED)
+  setText(doc, C.muted)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(7.5)
   doc.text('ANNUAL INCOME SPENT', MARGIN + 10, y + 6.5)
 
-  setText(doc, INK)
+  setText(doc, C.ink)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(10.5)
   const summaryLines = doc.splitTextToSize(report.annualIncomeSpent.summary, CONTENT_WIDTH - 16) as string[]
@@ -94,12 +125,12 @@ function drawAnnualIncomeHero(doc: jsPDF, report: FinancialProfileReport, y: num
 
 function drawPageHeader(doc: jsPDF, report: FinancialProfileReport, top = MARGIN): number {
   const height = 40
-  setFill(doc, NAVY)
+  setFill(doc, C.navy)
   doc.roundedRect(MARGIN, top, CONTENT_WIDTH, height, 5, 5, 'F')
-  setFill(doc, PRIMARY)
+  setFill(doc, C.primary)
   doc.rect(MARGIN, top + 5, 3, 30, 'F')
 
-  setText(doc, WHITE)
+  setText(doc, C.white)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(21)
   doc.text('Finance ThinkDash', MARGIN + 12, top + 17)
@@ -119,12 +150,12 @@ function drawPageHeader(doc: jsPDF, report: FinancialProfileReport, top = MARGIN
 }
 
 function drawSectionTitle(doc: jsPDF, title: string, subtitle: string, y: number): number {
-  setText(doc, INK)
+  setText(doc, C.ink)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(12)
   doc.text(title, MARGIN, y)
   if (subtitle) {
-    setText(doc, MUTED)
+    setText(doc, C.muted)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
     doc.text(subtitle, MARGIN, y + 6)
@@ -147,17 +178,17 @@ function drawStatCards(
     const x = MARGIN + column * (cardWidth + gap)
     const cardY = y + row * (cardHeight + gap)
 
-    setFill(doc, SURFACE)
-    setStroke(doc, LINE)
+    setFill(doc, C.surface)
+    setStroke(doc, C.line)
     doc.roundedRect(x, cardY, cardWidth, cardHeight, 3, 3, 'FD')
-    setFill(doc, PRIMARY)
+    setFill(doc, C.primary)
     doc.circle(x + 6, cardY + 6.5, 1.5, 'F')
 
-    setText(doc, MUTED)
+    setText(doc, C.muted)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7.5)
     doc.text(stat.label, x + 11, cardY + 8)
-    setText(doc, INK)
+    setText(doc, C.ink)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(11)
     doc.text(stat.value, x + 6, cardY + 16)
@@ -174,17 +205,17 @@ function drawCompactMetrics(doc: jsPDF, metrics: Array<{ label: string; value: s
 
   metrics.forEach((metric, index) => {
     const x = MARGIN + index * (cardWidth + gap)
-    setFill(doc, SURFACE)
-    setStroke(doc, LINE)
+    setFill(doc, C.surface)
+    setStroke(doc, C.line)
     doc.roundedRect(x, y, cardWidth, cardHeight, 2, 2, 'FD')
 
-    setText(doc, MUTED)
+    setText(doc, C.muted)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(6.5)
     const labelLines = doc.splitTextToSize(metric.label, cardWidth - 4) as string[]
     doc.text(labelLines.slice(0, 2), x + 2, y + 4.5)
 
-    setText(doc, INK)
+    setText(doc, C.ink)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(8.5)
     const valueLines = doc.splitTextToSize(metric.value, cardWidth - 4) as string[]
@@ -224,7 +255,7 @@ function drawCell(
     doc.circle(x + 4, y + rowHeight / 2, 2, 'F')
   }
 
-  setText(doc, INK)
+  setText(doc, C.ink)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8.5)
   lines.forEach((line, index) => {
@@ -250,11 +281,11 @@ function drawTable<T>(
 
   const tableWidth = columns.reduce((total, column) => total + column.width, 0)
   const headerHeight = 9
-  setFill(doc, PRIMARY)
+  setFill(doc, C.primary)
   doc.roundedRect(left, y, tableWidth, headerHeight, 2, 2, 'F')
 
   let columnX = left
-  setText(doc, WHITE)
+  setText(doc, C.white)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
   for (const column of columns) {
@@ -268,7 +299,7 @@ function drawTable<T>(
   rows.forEach((row, rowIndex) => {
     const rowHeight = 9
     y = ensureRoom(doc, rowHeight, y, report)
-    setFill(doc, rowIndex % 2 === 0 ? SURFACE : ROW_ALT)
+    setFill(doc, rowIndex % 2 === 0 ? C.surface : C.rowAlt)
     doc.rect(left, y, tableWidth, rowHeight, 'F')
 
     let cellX = left
@@ -285,14 +316,14 @@ function drawTable<T>(
       )
       cellX += column.width
     }
-    setStroke(doc, LINE)
+    setStroke(doc, C.line)
     doc.line(left, y + rowHeight, left + tableWidth, y + rowHeight)
     y += rowHeight
   })
 
   if (rows.length === 0) {
     y = ensureRoom(doc, 9, y, report)
-    setText(doc, MUTED)
+    setText(doc, C.muted)
     doc.setFont('helvetica', 'italic')
     doc.setFontSize(8)
     doc.text('Nothing saved here yet.', left + 3, y + 6)
@@ -339,7 +370,7 @@ function drawSpendingPieChart(
         ctx.closePath()
         ctx.fillStyle = row.color
         ctx.fill()
-        ctx.strokeStyle = '#0B1220'
+        ctx.strokeStyle = `rgb(${C.pageBg[0]}, ${C.pageBg[1]}, ${C.pageBg[2]})`
         ctx.lineWidth = 2 * scale
         ctx.stroke()
         startAngle = endAngle
@@ -374,15 +405,15 @@ function drawSpendingBreakdowns(
   let y = ensure ? ensureRoom(doc, blockHeight, startY, report) : startY
 
   const drawBreakdown = (left: number, label: string, amountValue: (row: FinancialProfileReport['spendingRows'][number]) => string) => {
-    setText(doc, MUTED)
+    setText(doc, C.muted)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(7.5)
     doc.text(label, left, y + 4.5)
 
     const tableY = y + labelHeight
-    setFill(doc, PRIMARY)
+    setFill(doc, C.primary)
     doc.roundedRect(left, tableY, tableWidth, headerHeight, 2, 2, 'F')
-    setText(doc, WHITE)
+    setText(doc, C.white)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(7.5)
     doc.text('Category', left + 3, tableY + 5.5)
@@ -391,18 +422,18 @@ function drawSpendingBreakdowns(
 
     let rowY = tableY + headerHeight
     rows.forEach((row, rowIndex) => {
-      setFill(doc, rowIndex % 2 === 0 ? SURFACE : ROW_ALT)
+      setFill(doc, rowIndex % 2 === 0 ? C.surface : C.rowAlt)
       doc.rect(left, rowY, tableWidth, rowHeight, 'F')
       drawCell(doc, row.name, left, rowY, columns.name, rowHeight, 'left', colorFromHex(row.color))
       drawCell(doc, amountValue(row), left + columns.name, rowY, columns.amount, rowHeight, 'right')
       drawCell(doc, row.percentage, left + columns.name + columns.amount, rowY, columns.share, rowHeight, 'right')
-      setStroke(doc, LINE)
+      setStroke(doc, C.line)
       doc.line(left, rowY + rowHeight, left + tableWidth, rowY + rowHeight)
       rowY += rowHeight
     })
 
     if (rows.length === 0) {
-      setText(doc, MUTED)
+      setText(doc, C.muted)
       doc.setFont('helvetica', 'italic')
       doc.setFontSize(8)
       doc.text('Nothing saved here yet.', left + 3, rowY + 6)
@@ -417,15 +448,15 @@ function drawSpendingBreakdowns(
 
 function drawNotes(doc: jsPDF, report: FinancialProfileReport, startY: number): number {
   const y = ensureRoom(doc, 26, startY, report)
-  setFill(doc, SURFACE)
-  setStroke(doc, LINE)
+  setFill(doc, C.surface)
+  setStroke(doc, C.line)
   doc.roundedRect(MARGIN, y, CONTENT_WIDTH, 24, 3, 3, 'FD')
 
-  setText(doc, INK)
+  setText(doc, C.ink)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
   doc.text('How these numbers are calculated', MARGIN + 6, y + 7)
-  setText(doc, MUTED)
+  setText(doc, C.muted)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
   const lines = doc.splitTextToSize(
@@ -440,9 +471,9 @@ function drawFooters(doc: jsPDF): void {
   const pageCount = doc.getNumberOfPages()
   for (let page = 1; page <= pageCount; page += 1) {
     doc.setPage(page)
-    setStroke(doc, LINE)
+    setStroke(doc, C.line)
     doc.line(MARGIN, PAGE_HEIGHT - 17, PAGE_WIDTH - MARGIN, PAGE_HEIGHT - 17)
-    setText(doc, MUTED)
+    setText(doc, C.muted)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7.5)
     doc.text('Finance ThinkDash · local-only financial profile', MARGIN, PAGE_HEIGHT - 10)
@@ -457,6 +488,7 @@ export async function buildProfilePdfDocument(
   options: ExportProfilePdfOptions = {},
 ): Promise<jsPDF> {
   const { jsPDF: PdfDocument } = await import('jspdf')
+  C = options.theme === 'light' ? LIGHT_THEME : DARK_THEME
   const report = buildFinancialProfile(data, options)
   const doc = new PdfDocument({ unit: 'mm', format: 'a4' })
   doc.setProperties({
