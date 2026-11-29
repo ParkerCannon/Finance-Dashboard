@@ -213,6 +213,7 @@ function drawTable<T>(
   rows: T[],
   startY: number,
   report: FinancialProfileReport,
+  left = MARGIN,
 ): number {
   let y = ensureRoom(doc, 30, startY, report)
   if (title) {
@@ -222,9 +223,9 @@ function drawTable<T>(
   const tableWidth = columns.reduce((total, column) => total + column.width, 0)
   const headerHeight = 9
   setFill(doc, PRIMARY)
-  doc.roundedRect(MARGIN, y, tableWidth, headerHeight, 2, 2, 'F')
+  doc.roundedRect(left, y, tableWidth, headerHeight, 2, 2, 'F')
 
-  let columnX = MARGIN
+  let columnX = left
   setText(doc, WHITE)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
@@ -240,9 +241,9 @@ function drawTable<T>(
     const rowHeight = 9
     y = ensureRoom(doc, rowHeight, y, report)
     setFill(doc, rowIndex % 2 === 0 ? SURFACE : ROW_ALT)
-    doc.rect(MARGIN, y, tableWidth, rowHeight, 'F')
+    doc.rect(left, y, tableWidth, rowHeight, 'F')
 
-    let cellX = MARGIN
+    let cellX = left
     for (const column of columns) {
       drawCell(
         doc,
@@ -257,7 +258,7 @@ function drawTable<T>(
       cellX += column.width
     }
     setStroke(doc, LINE)
-    doc.line(MARGIN, y + rowHeight, MARGIN + tableWidth, y + rowHeight)
+    doc.line(left, y + rowHeight, left + tableWidth, y + rowHeight)
     y += rowHeight
   })
 
@@ -266,7 +267,7 @@ function drawTable<T>(
     setText(doc, MUTED)
     doc.setFont('helvetica', 'italic')
     doc.setFontSize(8)
-    doc.text('Nothing saved here yet.', MARGIN + 3, y + 6)
+    doc.text('Nothing saved here yet.', left + 3, y + 6)
     y += 9
   }
 
@@ -335,6 +336,63 @@ function drawSpendingPieChart(doc: jsPDF, report: FinancialProfileReport, startY
   return y + legendHeight + 4
 }
 
+function drawSpendingBreakdowns(doc: jsPDF, report: FinancialProfileReport, startY: number): number {
+  const rows = report.spendingRows
+  const gap = 6
+  const tableWidth = (CONTENT_WIDTH - gap) / 2
+  const columns = {
+    name: 36,
+    amount: 28,
+    share: tableWidth - 36 - 28,
+  }
+  const labelHeight = 7
+  const headerHeight = 9
+  const rowHeight = 9
+  const blockHeight = labelHeight + headerHeight + Math.max(rows.length, 1) * rowHeight + 6
+  let y = ensureRoom(doc, blockHeight, startY, report)
+
+  const drawBreakdown = (left: number, label: string, amountValue: (row: FinancialProfileReport['spendingRows'][number]) => string) => {
+    setText(doc, MUTED)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.text(label, left, y + 5)
+
+    const tableY = y + labelHeight
+    setFill(doc, PRIMARY)
+    doc.roundedRect(left, tableY, tableWidth, headerHeight, 2, 2, 'F')
+    setText(doc, WHITE)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.text('Category', left + 3, tableY + 6)
+    doc.text('Amount', left + columns.name + columns.amount - 3, tableY + 6, { align: 'right' })
+    doc.text('Share', left + tableWidth - 3, tableY + 6, { align: 'right' })
+
+    let rowY = tableY + headerHeight
+    rows.forEach((row, rowIndex) => {
+      setFill(doc, rowIndex % 2 === 0 ? SURFACE : ROW_ALT)
+      doc.rect(left, rowY, tableWidth, rowHeight, 'F')
+      drawCell(doc, row.name, left, rowY, columns.name, rowHeight, 'left', colorFromHex(row.color))
+      drawCell(doc, amountValue(row), left + columns.name, rowY, columns.amount, rowHeight, 'right')
+      drawCell(doc, row.percentage, left + columns.name + columns.amount, rowY, columns.share, rowHeight, 'right')
+      setStroke(doc, LINE)
+      doc.line(left, rowY + rowHeight, left + tableWidth, rowY + rowHeight)
+      rowY += rowHeight
+    })
+
+    if (rows.length === 0) {
+      setText(doc, MUTED)
+      doc.setFont('helvetica', 'italic')
+      doc.setFontSize(8)
+      doc.text('Nothing saved here yet.', left + 3, rowY + 6)
+    }
+  }
+
+  drawBreakdown(MARGIN, 'Monthly', (row) => row.monthly)
+  drawBreakdown(MARGIN + tableWidth + gap, 'Annual', (row) => row.annual)
+
+  return y + blockHeight
+}
+
 function drawNotes(doc: jsPDF, report: FinancialProfileReport, startY: number): number {
   const y = ensureRoom(doc, 26, startY, report)
   setFill(doc, SURFACE)
@@ -385,26 +443,13 @@ export async function buildProfilePdfDocument(
     creator: 'Finance ThinkDash',
   })
   drawPageBackground(doc)
-  let y = drawAnnualIncomeHero(doc, report, MARGIN)
-  y = drawPageHeader(doc, report, y) + 10
+  let y = drawPageHeader(doc, report, MARGIN) + 8
+  y = drawAnnualIncomeHero(doc, report, y) + 10
   y = drawStatCards(doc, report.stats, y) + 10
   y = ensureRoom(doc, 30, y, report)
   y = drawSectionTitle(doc, 'Spending overview', 'Monthly and annualized amounts by category.', y) + 2
   y = drawSpendingPieChart(doc, report, y)
-  y = drawTable(
-    doc,
-    '',
-    '',
-    [
-      { header: 'Category', width: 66, value: (row) => row.name, color: (row) => colorFromHex(row.color) },
-      { header: 'Monthly', width: 38, align: 'right', value: (row) => row.monthly },
-      { header: 'Annual', width: 40, align: 'right', value: (row) => row.annual },
-      { header: 'Share', width: 34, align: 'right', value: (row) => row.percentage },
-    ],
-    report.spendingRows,
-    y,
-    report,
-  )
+  y = drawSpendingBreakdowns(doc, report, y)
   y = drawTable(
     doc,
     'Emergency fund',
