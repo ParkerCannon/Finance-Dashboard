@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createInterface } from 'node:readline/promises'
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 const projectRoot = resolve(scriptDir, '..')
@@ -103,6 +104,83 @@ async function getRunningServerInfo() {
 
 async function isServerReady() {
   return Boolean(await getRunningServerInfo())
+}
+
+function getListeningPids(port) {
+  try {
+    if (process.platform === 'win32') {
+      const output = execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-Command',
+          `Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess`,
+        ],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      )
+      return [...new Set(output.split(/\r?\n/).map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value > 0))]
+    }
+
+    const output = execFileSync('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    return [...new Set(output.split(/\r?\n/).map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value > 0))]
+  } catch {
+    return []
+  }
+}
+
+function stopListeningPid(pid) {
+  try {
+    if (process.platform === 'win32') {
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
+    } else {
+      process.kill(pid, 'SIGTERM')
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function confirmStopOtherServer({ port, pids, runningRoot }) {
+  const detail = [
+    `A Finance ThinkDash server from another folder is already using port ${port}.`,
+    runningRoot ? `Running server folder: ${runningRoot}` : 'Running server folder: unavailable (older server version)',
+    `This launcher folder: ${projectRoot}`,
+    '',
+    `Stop process(es) ${pids.join(', ')} on port ${port} and continue?`,
+  ].join('\n')
+
+  if (process.platform === 'win32') {
+    try {
+      const text = detail.replace(/'/g, "''")
+      const output = execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-Command',
+          `Add-Type -AssemblyName System.Windows.Forms; $r = [System.Windows.Forms.MessageBox]::Show('${text}', 'Finance ThinkDash', 'YesNo', 'Warning'); Write-Output $r`,
+        ],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      )
+      return output.trim() === 'Yes'
+    } catch {
+      // Fall back to console prompt below.
+    }
+  }
+
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return false
+  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    const answer = (await rl.question(`Stop process(es) ${pids.join(', ')} on port ${port} and continue? [y/N] `))
+      .trim()
+      .toLowerCase()
+    return answer === 'y' || answer === 'yes'
+  } finally {
+    rl.close()
+  }
 }
 
 function openDetached(command, args, onError) {
@@ -207,9 +285,40 @@ async function main() {
       console.error('Running server folder: unavailable (older server version)')
     }
     console.error(`This launcher folder:   ${projectRoot}`)
-    console.error('Stop the other Finance ThinkDash server and run this launcher again.')
-    console.error('If needed, close the old terminal/window serving that folder or change API_PORT/HOST.')
-    throw new Error('Port is already in use by another Finance ThinkDash server.')
+
+    const pids = getListeningPids(apiPort)
+    let stopped = false
+    if (pids.length > 0) {
+      console.error(`Listening process(es) on port ${apiPort}: ${pids.join(', ')}`)
+      const confirmed = await confirmStopOtherServer({ port: apiPort, pids, runningRoot })
+      if (confirmed) {
+        const results = pids.map((pid) => ({ pid, ok: stopListeningPid(pid) }))
+        const failed = results.filter((result) => !result.ok)
+        if (failed.length > 0) {
+          console.error(`Could not stop process(es): ${failed.map((result) => result.pid).join(', ')}`)
+        } else {
+          const deadline = Date.now() + 5000
+          while (Date.now() < deadline) {
+            if (!(await getRunningServerInfo())) {
+              stopped = true
+              break
+            }
+            await new Promise((resolveDelay) => setTimeout(resolveDelay, 250))
+          }
+          if (!stopped) console.error('The server is still responding after the stop request.')
+        }
+      }
+    } else {
+      console.error(`Could not identify a listening process on port ${apiPort}.`)
+    }
+
+    if (!stopped) {
+      console.error('Stop the other Finance ThinkDash server and run this launcher again.')
+      console.error('If needed, close the old terminal/window serving that folder or change API_PORT/HOST.')
+      throw new Error('Port is already in use by another Finance ThinkDash server.')
+    }
+
+    console.log('Stopped the other server. Continuing startup...')
   }
 
   const nodeModulesPath = join(projectRoot, 'node_modules')
