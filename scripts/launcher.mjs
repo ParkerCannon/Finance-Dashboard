@@ -187,6 +187,17 @@ async function main() {
     return
   }
 
+  const nodeModulesPath = join(projectRoot, 'node_modules')
+  const tscBin = join(nodeModulesPath, '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc')
+  if (!existsSync(nodeModulesPath) || !existsSync(tscBin)) {
+    console.log('Dependencies not found. Installing...')
+    const hasLockfile = existsSync(join(projectRoot, 'package-lock.json'))
+    const install = npmInvocation(
+      hasLockfile ? ['ci', '--no-audit', '--no-fund'] : ['install', '--no-audit', '--no-fund'],
+    )
+    await runCommand(install.command, install.args, install.label)
+  }
+
   if (forceRebuild || !existsSync(distIndexPath)) {
     console.log(forceRebuild ? 'Rebuilding the app...' : 'Build not found. Building the app...')
     const build = npmInvocation(['run', 'build'])
