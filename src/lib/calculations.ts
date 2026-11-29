@@ -254,7 +254,7 @@ export function surplusPercentFromAmount(suggested: number, amount: number): num
 }
 
 export function normalizeToMonthly(amount: number, frequency: ExpenseFrequency): number {
-  if (frequency === 'one-time') return 0
+  if (frequency === 'one-time') return clampNonNegative(amount) / 12
   return clampNonNegative(amount) * MONTHLY_MULTIPLIERS[frequency]
 }
 

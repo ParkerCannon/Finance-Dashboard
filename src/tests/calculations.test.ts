@@ -81,7 +81,7 @@ describe('frequency normalization', () => {
     expect(normalizeToMonthly(600, 'biweekly')).toBeCloseTo(1300, 6)
     expect(normalizeToMonthly(3600, 'quarterly')).toBeCloseTo(1200, 6)
     expect(normalizeToMonthly(12000, 'yearly')).toBeCloseTo(1000, 6)
-    expect(normalizeToMonthly(500, 'one-time')).toBe(0)
+    expect(normalizeToMonthly(500, 'one-time')).toBeCloseTo(500 / 12, 6)
   })
 })
 
@@ -511,10 +511,10 @@ describe('monthly budget calculations', () => {
     const budget = calculateMonthlyBudget(data)
 
     expect(budget.monthlyIncome).toBe(5500)
-    expect(budget.monthlyExpenses).toBe(2650)
-    expect(budget.essentialMonthlyExpenses).toBe(2600)
-    expect(budget.remainingIncome).toBe(2850)
-    expect(budget.discretionaryIncome).toBe(2900)
+    expect(budget.monthlyExpenses).toBe(2725)
+    expect(budget.essentialMonthlyExpenses).toBe(2675)
+    expect(budget.remainingIncome).toBe(2775)
+    expect(budget.discretionaryIncome).toBe(2825)
   })
 
   it('clamps remaining income at zero when expenses exceed income', () => {
