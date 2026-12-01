@@ -361,19 +361,36 @@ function drawSpendingPieChart(
       let startAngle = -Math.PI / 2
 
       ctx.clearRect(0, 0, canvas.width, canvas.height)
+      const slices: Array<{ startAngle: number; endAngle: number }> = []
       for (const row of rows) {
         const slice = total > 0 ? (row.monthlyValue / total) * Math.PI * 2 : 0
         const endAngle = startAngle + slice
+        slices.push({ startAngle, endAngle })
         ctx.beginPath()
         ctx.moveTo(cx, cy)
         ctx.arc(cx, cy, radius, startAngle, endAngle)
         ctx.closePath()
         ctx.fillStyle = row.color
         ctx.fill()
-        ctx.strokeStyle = `rgb(${C.pageBg[0]}, ${C.pageBg[1]}, ${C.pageBg[2]})`
-        ctx.lineWidth = 2 * scale
-        ctx.stroke()
         startAngle = endAngle
+      }
+
+      if (slices.length > 1) {
+        ctx.save()
+        ctx.globalCompositeOperation = 'destination-out'
+        ctx.strokeStyle = 'rgba(0, 0, 0, 1)'
+        ctx.lineWidth = 1.5 * scale
+        ctx.lineCap = 'round'
+        for (const slice of slices) {
+          ctx.beginPath()
+          ctx.moveTo(cx, cy)
+          ctx.lineTo(
+            cx + Math.cos(slice.startAngle) * radius,
+            cy + Math.sin(slice.startAngle) * radius,
+          )
+          ctx.stroke()
+        }
+        ctx.restore()
       }
 
       const dataUrl = canvas.toDataURL('image/png')
