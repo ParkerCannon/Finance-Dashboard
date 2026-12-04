@@ -63,6 +63,7 @@ type Action =
   | { type: 'set-budget-constraints'; value: Partial<BudgetConstraintsSettings> }
   | { type: 'reorder-calculator'; id: string; targetIndex: number }
   | { type: 'set-allocation-request'; value: AllocationRequestUpdate }
+  | { type: 'set-allocation-color'; allocationId: string; color: string | null }
   | { type: 'move-allocation-priority'; id: string; direction: -1 | 1 }
   | { type: 'reorder-allocation-priority'; id: string; targetIndex: number }
   | { type: 'reorder-savings-allocation'; id: string; targetIndex: number }
@@ -251,6 +252,21 @@ function reducer(state: FinanceData, action: Action): FinanceData {
     }
     case 'set-allocation-request':
       return applyAllocationRequestUpdate(state, action.value)
+    case 'set-allocation-color': {
+      const nextColors = { ...state.calculators.allocationColors }
+      if (action.color && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(action.color)) {
+        nextColors[action.allocationId] = action.color
+      } else {
+        delete nextColors[action.allocationId]
+      }
+      return {
+        ...state,
+        calculators: {
+          ...state.calculators,
+          allocationColors: nextColors,
+        },
+      }
+    }
     case 'move-allocation-priority': {
       const order = state.calculators.allocationOrder
       const currentIndex = order.indexOf(action.id)
@@ -467,6 +483,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       reorderCalculator: (calculatorId, targetIndex) =>
         dispatch({ type: 'reorder-calculator', id: calculatorId, targetIndex }),
       setAllocationRequest: (update) => dispatch({ type: 'set-allocation-request', value: update }),
+      setAllocationColor: (allocationId, color) =>
+        dispatch({ type: 'set-allocation-color', allocationId, color }),
       moveAllocationPriority: (allocationId, direction) =>
         dispatch({ type: 'move-allocation-priority', id: allocationId, direction }),
       reorderAllocationPriority: (allocationId, targetIndex) =>

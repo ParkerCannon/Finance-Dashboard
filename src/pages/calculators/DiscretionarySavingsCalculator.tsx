@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { BudgetAllocationSummary } from '../../components/BudgetAllocationSummary'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { DateTextField } from '../../components/DateTextField'
 import { GrowthChart } from '../../components/GrowthChart'
@@ -371,7 +370,6 @@ export function DiscretionarySavingsCalculator() {
             Add savings goal
           </button>
         </div>
-        <BudgetAllocationSummary allocation={allocation} />
       </section>
 
       {goals.length === 0 ? (

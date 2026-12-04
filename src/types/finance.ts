@@ -100,6 +100,7 @@ export interface AllocationRequestUpdate {
 export interface CalculatorSettings {
   budgetConstraints: BudgetConstraintsSettings
   allocationOrder: string[]
+  allocationColors: Record<string, string>
   calculatorOrder: string[]
   loan: {
     view: PayoffView

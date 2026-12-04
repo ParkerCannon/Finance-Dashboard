@@ -23,6 +23,24 @@ const allocationModeOptions: Array<{ value: SurplusInputMode; label: string }> =
   { value: 'percent', label: '%' },
 ]
 
+const allocationColors = [
+  '#6f8dff',
+  '#42d6c2',
+  '#f59e0b',
+  '#ef6f8f',
+  '#a78bfa',
+  '#34d399',
+  '#f97316',
+  '#60a5fa',
+]
+
+function toColorInputValue(color: string): string {
+  if (/^#[0-9a-fA-F]{6}$/.test(color)) return color
+  const short = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/.exec(color)
+  if (short) return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`
+  return '#6f8dff'
+}
+
 interface BudgetAllocationSummaryProps {
   allocation: AllocationSummary
   editable?: boolean
@@ -37,8 +55,13 @@ export function BudgetAllocationSummary({
   allocation,
   editable = false,
 }: BudgetAllocationSummaryProps) {
-  const { data, setAllocationRequest, moveAllocationPriority, reorderAllocationPriority } =
-    useFinance()
+  const {
+    data,
+    setAllocationRequest,
+    setAllocationColor,
+    moveAllocationPriority,
+    reorderAllocationPriority,
+  } = useFinance()
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const dragAllowedRef = useRef(false)
@@ -67,6 +90,45 @@ export function BudgetAllocationSummary({
       return { id, item, label, href: allocationNavigationHref(id) }
     })
   }, [allocation.byId, data.calculators.allocationOrder, data.calculators.savingsGoals])
+
+  const rowColors = useMemo(() => {
+    const map = new Map<string, string>()
+    rows.forEach((row, index) => {
+      const custom = data.calculators.allocationColors[row.id]
+      map.set(row.id, custom ?? allocationColors[index % allocationColors.length])
+    })
+    return map
+  }, [data.calculators.allocationColors, rows])
+
+  const meterSegments = useMemo(
+    () =>
+      rows.flatMap((row) => {
+        if (!row.item) return []
+        const value =
+          allocation.remainingIncome > 0
+            ? row.item.effective
+            : (row.item.requestedPercent ?? row.item.requested)
+        if (value <= 0) return []
+        return [
+          {
+            id: row.id,
+            label: row.label,
+            value,
+            color: rowColors.get(row.id) ?? allocationColors[0],
+          },
+        ]
+      }),
+    [allocation.remainingIncome, rowColors, rows],
+  )
+
+  const meterBase =
+    allocation.remainingIncome > 0
+      ? allocation.remainingIncome
+      : Math.max(
+          allocation.totalRequested,
+          meterSegments.reduce((total, segment) => total + segment.value, 0),
+          100,
+        )
 
   function clearDragState() {
     dragAllowedRef.current = false
@@ -143,9 +205,27 @@ export function BudgetAllocationSummary({
           <span>Total allocated</span>
           <strong>{formatCurrency(allocation.totalAllocated)}</strong>
           <SurplusMeter
-            applied={allocation.totalAllocated}
-            base={allocation.remainingIncome}
-            label="allocated across payoff and savings goals"
+            applied={
+              allocation.remainingIncome > 0
+                ? allocation.totalAllocated
+                : meterSegments.reduce((total, segment) => total + segment.value, 0)
+            }
+            base={meterBase}
+            label={
+              allocation.remainingIncome > 0
+                ? 'allocated across payoff and savings goals'
+                : 'requested across payoff and savings goals'
+            }
+            ariaLabel={
+              allocation.remainingIncome > 0
+                ? undefined
+                : `Requested allocation split across payoff and savings goals${
+                    meterSegments.length > 0
+                      ? `: ${meterSegments.map((segment) => `${segment.label} ${Math.round(meterBase > 0 ? (segment.value / meterBase) * 100 : 0)}%`).join(', ')}`
+                      : ''
+                  }`
+            }
+            segments={meterSegments}
           />
         </div>
         <div>
@@ -168,7 +248,7 @@ export function BudgetAllocationSummary({
               too. Select a row to open its calculator.
             </p>
           ) : (
-            <p className="muted">Priority order: global allocation setting on the Calculators page.</p>
+            <p className="muted">Priority order: global allocation setting on the Remaining income allocation page.</p>
           )}
           <ul className="allocation-list" onDragEnd={clearDragState}>
             {rows.map((row, index) => {
@@ -218,6 +298,26 @@ export function BudgetAllocationSummary({
                   <div className="allocation-row-main">
                     <div className="allocation-row-copy">
                       <span className="allocation-row-label">
+                        {editable ? (
+                          <input
+                            type="color"
+                            className="allocation-swatch allocation-swatch-input"
+                            value={toColorInputValue(
+                              rowColors.get(row.id) ?? allocationColors[0],
+                            )}
+                            onChange={(event) =>
+                              setAllocationColor(row.id, event.target.value)
+                            }
+                            aria-label={`Choose color for ${row.label}`}
+                            title={`Choose color for ${row.label}`}
+                          />
+                        ) : (
+                          <span
+                            className="allocation-swatch"
+                            style={{ background: rowColors.get(row.id) ?? allocationColors[0] }}
+                            aria-hidden="true"
+                          />
+                        )}
                         <em className="allocation-rank">{index + 1}</em> {row.label}
                       </span>
                       <small className={detailClass}>
@@ -250,11 +350,7 @@ export function BudgetAllocationSummary({
                             key={`${row.id}-${mode}`}
                             label={`${row.label} allocation in ${mode === 'percent' ? 'percent' : 'dollars'}`}
                             value={editorValue.value}
-                            displayValue={
-                              mode === 'percent'
-                                ? (row.item.effectivePercent ?? 0)
-                                : row.item.effective
-                            }
+                            displayValue={editorValue.value}
                             prefix={mode === 'amount' ? '$' : undefined}
                             suffix={mode === 'percent' ? '%' : undefined}
                             min={0}

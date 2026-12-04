@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { AmortizationTable } from '../../components/AmortizationTable'
-import { BudgetAllocationSummary } from '../../components/BudgetAllocationSummary'
 import { NumberField } from '../../components/NumberField'
 import { PayoffTimeline } from '../../components/PayoffTimeline'
 import { ResultTile } from '../../components/ResultTile'
@@ -223,7 +222,6 @@ export function MortgageCalculator() {
         </div>
         {view === 'budget' ? (
           <>
-            <BudgetAllocationSummary allocation={allocation} />
             <div className="budget-strip">
               <div>
                 <span>Monthly income</span>

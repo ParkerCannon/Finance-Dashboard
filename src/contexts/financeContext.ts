@@ -44,6 +44,7 @@ export interface FinanceContextValue {
   setBudgetConstraints: (value: Partial<BudgetConstraintsSettings>) => void
   reorderCalculator: (id: string, targetIndex: number) => void
   setAllocationRequest: (update: AllocationRequestUpdate) => void
+  setAllocationColor: (allocationId: string, color: string | null) => void
   moveAllocationPriority: (id: string, direction: -1 | 1) => void
   reorderAllocationPriority: (id: string, targetIndex: number) => void
   reorderSavingsAllocation: (id: string, targetIndex: number) => void

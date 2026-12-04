@@ -121,6 +121,7 @@ export function createDefaultData(
         MORTGAGE_ALLOCATION_ID,
         savingsAllocationId(defaultSavingsGoal.id),
       ],
+      allocationColors: {},
       calculatorOrder: [...DEFAULT_CALCULATOR_ORDER],
       loan: {
         view: 'budget',
@@ -233,6 +234,20 @@ function defaultAllocationIds(goals: SavingsGoal[]): string[] {
     MORTGAGE_ALLOCATION_ID,
     ...sortedSavingsGoals(goals).map((goal) => savingsAllocationId(goal.id)),
   ]
+}
+
+function normalizeAllocationColors(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const entries = Object.entries(value as Record<string, unknown>)
+  const colors: Record<string, string> = {}
+  for (const [key, rawColor] of entries) {
+    if (typeof key !== 'string' || typeof rawColor !== 'string') continue
+    const color = rawColor.trim()
+    if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color)) {
+      colors[key] = color
+    }
+  }
+  return colors
 }
 
 function normalizeAllocationOrder(
@@ -354,6 +369,7 @@ function normalizeCalculators(value: unknown, defaults: CalculatorSettings): Cal
           : Boolean(raw.budgetConstraints.enabled),
     },
     allocationOrder: defaults.allocationOrder,
+    allocationColors: normalizeAllocationColors(raw.allocationColors),
     calculatorOrder: normalizeCalculatorOrder(raw.calculatorOrder),
     loan: {
       view: payoffViewOr(loan?.view),
